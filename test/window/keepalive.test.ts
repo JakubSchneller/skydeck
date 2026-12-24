@@ -1117,3 +1117,25 @@ test('the state a listener gets is a copy: changing it changes nothing', async (
   s.keepAlive.state().state = 'off';
   assert.equal(s.keepAlive.state().state, 'running');
 });
+
+test('on a Mac there is nothing to keep running: off, and no program is started, whatever the setting', async (t) => {
+  for (const mode of ['wsl', 'off'] as const) {
+    for (const distro of [DISTRO, undefined]) {
+      const s = setup(t, { env: { WSL_DISTRO_NAME: distro } });
+      const keepAlive = createKeepAlive({
+        platform: { ...s.platform, system: 'mac' },
+        window: { ...DEFAULT_CONFIG.window, keepAlive: mode },
+        files: s.files,
+        appRoot: APP_ROOT,
+        interop: fixedInterop(null),
+      });
+      const off = { mode, state: 'off', since: null, error: null };
+      assert.deepEqual(keepAlive.state(), off);
+      await keepAlive.tick();
+      s.clock.advanceMs(600_000);
+      await keepAlive.tick();
+      assert.deepEqual(keepAlive.state(), off);
+      assert.deepEqual(s.processes.calls, []);
+    }
+  }
+});

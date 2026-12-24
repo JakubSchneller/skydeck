@@ -1096,6 +1096,22 @@ describe('doctor: the runtime directory', () => {
     lineOf(await doctor(m), 'problem', /cannot be used: a socket path in it would be \d+ bytes/);
   });
 
+  test('on a Mac the limit is 104 bytes', async (t) => {
+    const lengthOf = (m: WindowMachine): number =>
+      Buffer.byteLength(m.runtime().termSock('0'.repeat(12)));
+    const short = lengthOf(machine(t, { env: (s) => ({ SKYDECK_HOME: join(s.root, 'h') }) }));
+    for (const [bytes, kind] of [
+      [104, 'problem'],
+      [103, 'ok'],
+    ] as const) {
+      const m = machine(t, {
+        env: (s) => ({ SKYDECK_HOME: join(s.root, 'h'.repeat(1 + bytes - short)) }),
+      });
+      assert.equal(lengthOf(m), bytes);
+      lineOf(await doctor(m, { system: 'mac' }), kind, /^\w+ +runtime directory /);
+    }
+  });
+
   test('XDG_RUNTIME_DIR passed over because the user does not linger: info', async (t) => {
     const m = machine(t, {
       env: (s) => ({ SKYDECK_HOME: undefined, XDG_RUNTIME_DIR: join(s.root, 'xdg') }),
@@ -2272,3 +2288,27 @@ async function untilGone(pid: number, start: number | null): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
 }
+
+describe('doctor: the window on a Mac', () => {
+  test('no line about WSL or Windows, and none counted; no python3 is needed for a core limit', async (t) => {
+    const m = machine(t, {
+      drive: false,
+      window: { keepAlive: 'wsl' },
+      env: (s) => ({
+        WSL_INTEROP: undefined,
+        WSL_DISTRO_NAME: undefined,
+        SKYDECK_TEST_PYTHON3: join(s.root, 'no-python3'),
+      }),
+    });
+    await startFakeServe(t, m, {});
+
+    const r = await doctor(m, { system: 'mac' });
+
+    noLine(r, /C: drive|Edge|WSL|wsl|keep-alive|interop/);
+    lineOf(
+      r,
+      'ok',
+      /^ok {7}core dumps: a Mac writes none by default; the window's server needs no limit$/,
+    );
+  });
+});

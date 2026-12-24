@@ -152,3 +152,8 @@ export function runtimeDirCandidates(env: Env, stateDir: string, storeId: string
 export function bootIdSource(system: Platform['system']): string {
   return system === 'mac' ? 'kern.bootsessionuuid' : '/proc/sys/kernel/random/boot_id';
 }
+
+/** A unix socket path must be shorter than this many bytes: the size of sun_path (S2 4.2). */
+export function socketPathLimit(system: Platform['system']): number {
+  return system === 'mac' ? 104 : 108;
+}

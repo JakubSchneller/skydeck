@@ -334,6 +334,25 @@ describe('registry: starts that fail', () => {
     assert.deepEqual(r.spawned, [], 'refused before spawning: no keeper was started');
   });
 
+  test('on a Mac a socket path of 104 bytes → path-too-long, one of 103 is taken', async (t) => {
+    const box = await registrySandbox(t);
+    const r = box.registry({ platform: { ...box.tp.platform, system: 'mac' } });
+    const pathOf = (bytes: number): string =>
+      `/${'d'.repeat(bytes - '/'.length - '/0123456789ab.sock'.length)}/0123456789ab.sock`;
+    const kindOf = async (bytes: number): Promise<string> => {
+      const error: unknown = await r.registry.spawn({ ...box.spec(), socket: pathOf(bytes) }).then(
+        () => null,
+        (e: unknown) => e,
+      );
+      assert.ok(error instanceof KeeperStartError, String(error));
+      return error.kind;
+    };
+    assert.equal(await kindOf(104), 'path-too-long');
+    // Not refused for its length: it is no path of this registry's own.
+    assert.equal(await kindOf(103), 'spawn-failed');
+    assert.deepEqual(r.spawned, []);
+  });
+
   test('the server stopping while a spawned keeper starts → stopping (ruled, task 21): forgotten, the keeper lives on', async (t) => {
     const box = await registrySandbox(t);
     const slow = join(box.s.root, 'slow-bin');
