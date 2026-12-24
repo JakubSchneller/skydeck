@@ -1181,22 +1181,26 @@ describe("stand-in: this file's pty helper", () => {
   // `killgroup` is taken in but never read, and the helper's exit resets the socket: Node's read
   // of the pipe fails with ECONNRESET. It must not fail the file either (review 2 of #62).
   for (let round = 1; round <= 20; round++) {
-    test(`a helper still ending when its after hook runs fails nothing (round ${round})`, (t) => {
-      const s = ptySandbox(t);
-      s.link('true');
-      const pty = inPty(t, join(s.bin, 'true'), [], s.env(), { cwd: s.home });
+    test(
+      `a helper still ending when its after hook runs fails nothing (round ${round})`,
+      { skip: onMac('the test reads a process state from /proc') },
+      (t) => {
+        const s = ptySandbox(t);
+        s.link('true');
+        const pty = inPty(t, join(s.bin, 'true'), [], s.env(), { cwd: s.home });
 
-      const deadline = performance.now() + 5000;
-      let started = false;
-      for (;;) {
-        const children = childrenOf(pty.helperPid);
-        started ||= children.length > 0;
-        const state = procState(pty.helperPid);
-        if (state === 'Z' || (started && children.length === 0 && state !== null)) break;
-        assert.ok(performance.now() < deadline, 'the pty helper did not reap its program');
-        blockFor(0.2);
-      }
-    });
+        const deadline = performance.now() + 5000;
+        let started = false;
+        for (;;) {
+          const children = childrenOf(pty.helperPid);
+          started ||= children.length > 0;
+          const state = procState(pty.helperPid);
+          if (state === 'Z' || (started && children.length === 0 && state !== null)) break;
+          assert.ok(performance.now() < deadline, 'the pty helper did not reap its program');
+          blockFor(0.2);
+        }
+      },
+    );
   }
 });
 
