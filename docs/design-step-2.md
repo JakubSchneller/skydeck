@@ -4941,6 +4941,10 @@ a Czech layout and would take Claude Code's Ctrl+Shift+-. If the user turns on t
 protocol in a later xterm.js and binds a `ctrl+shift+<x>` in Claude Code, the window shadows that
 binding; the help says so.
 
+Where the server runs on a Mac (8.2.2) the chords are the same, with Ctrl; the browser's own Cmd+C,
+Cmd+V and Cmd+A act in the terminal too. The help, drawn when it is opened, then names Cmd+C and
+Cmd+V in place of Ctrl+V, has no Alt+F4, and says that the browser keeps only Ctrl+Tab.
+
 **A session's shell** (issue #199, 7.10, 12.6). Two ways: Ctrl+Shift+S in both zones and a click
 on the header's `Shell` (12.5) act on the selected session's shell by one pure rule (`shellPress`, `web/shell-panel-text.js`); a dialog, the
 switcher or the tour shown first says its gate's line, as for every chord:
@@ -6211,7 +6215,7 @@ still parked.
 |---|---|
 | **The server dies** (crash, killed) | Keepers and their programs keep running; output collects in each keeper's tail (up to 8 MiB, 7.1). Terminal queries a program sends meanwhile go unanswered (it times out, as in a terminal that does not support them). Pages show 6.3's bar. `skydeck window` starts a new server, which finds the keepers in `<runtimeDir>/terms/`, rebuilds every screen from snapshot and tail (7.3), and pages reconnect with the same boot id. `server.log` keeps the reason when one was logged. |
 | **A keeper dies** | Its program gets SIGHUP and ends (`SessionEnd` with reason `other`; the session is marked `ended-unexpectedly`, so restore offers it). The server marks the terminal lost (7.8) and the session needs you (12.4, "ended"). Nothing else is affected. |
-| **python3 is missing** (or older than 3.9; tested on 3.12 only) | The server runs and the list works; opening a terminal fails at once with `python3 3.9 or newer is needed to open terminals in the window (sudo apt install python3)` on the resume card, and `doctor` reports a problem. The commands are unaffected. |
+| **python3 is missing** (or older than 3.9; tested on 3.12 only) | The server runs and the list works; opening a terminal fails at once with `python3 3.9 or newer is needed to open terminals in the window (sudo apt install python3)` (on a Mac `xcode-select --install`) on the resume card, and `doctor` reports a problem. The commands are unaffected. |
 | **The port is taken** | By a skydeck server of this installation: it is used (5.2). By anything else: `serve` exits 10 and `skydeck window` exits 1 with the line that names the port and `window.port` (5.2). A program that holds the same port on the **Windows** side is not visible from WSL: then the window shows that program's answer or an error; check W1 and 15.3. |
 | **Edge is missing** | 5.3: a message naming `window.edge` and `--print-url`; exit 1; the server keeps running. |
 | **`skydeck window` is run twice** | The second run finds the server and, when a page is connected, starts no second window (5.1). Two at the same moment start one server (the lock, 5.2) and one window (`window_launching`, 5.1). |
@@ -7756,7 +7760,7 @@ page's own icon (12.12). Checks W30, W31, and W3's icon on the taskbar button.
   after a restart. It is a write on the Windows side (2), so it is built only after the user agrees,
   and only as that explicit command, never by `install`. (Edge's own "install this site as an app"
   writes nothing for skydeck, but cannot start WSL.)
-- **Several users, other machines, macOS** (design 16).
+- **Several users, other machines** (design 16).
 
 ## 21. Facts this design relies on
 

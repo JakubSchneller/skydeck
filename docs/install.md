@@ -84,13 +84,15 @@ and Windows.
 **The window on a Mac** opens in a browser: `skydeck window --print-url`, in a terminal of your own,
 starts skydeck's server and prints an address; open it in Chrome. It works once and for 10 minutes,
 and the browser keeps the key, so later `http://127.0.0.1:47613/` is enough while the server runs.
-`skydeck window` alone starts no browser on a Mac yet: it says that Edge was not found. What "The
+`skydeck window` alone starts the server too, and an open page then comes back by itself, but it
+starts no browser on a Mac yet: it ends with an error about Edge or a folder of Windows. What "The
 window (step 2)" says holds, but for:
 
 - Cmd+C, Cmd+V and Cmd+A copy, paste and select all, in the terminal too; Ctrl+C interrupts the
   program. The window's own keys are the same as elsewhere, with Ctrl, not Cmd. The browser keeps
   Ctrl+Tab for itself: Ctrl+Shift+O shows the previous session.
-- While a program takes the mouse itself, hold Option as you drag to select text (not Shift).
+- While a program takes the mouse itself, hold Option as you drag to select text (not Shift). An
+  Option+click without a drag moves the program's cursor there, with arrow keys.
 - A link in the terminal opens with nothing yet: copy it.
 - There is no keep-alive, and none is needed. A restart of the Mac ends the sessions of the window.
 
@@ -748,8 +750,9 @@ is.
 ### What it needs
 
 - **python3 3.9 or newer**, the distribution's (Ubuntu ships it): it runs the keepers. Check with
-  `python3 --version`; when it is missing, `sudo apt install python3`. The commands do not need it.
-  Without it the window still lists the sessions, but no terminal opens (the resume card says
+  `python3 --version`; when it is missing, `sudo apt install python3` (on a Mac
+  `xcode-select --install`). The commands do not need it. Without it the window still lists the
+  sessions, but no terminal opens (the resume card says
   `python3 3.9 or newer is needed to open terminals in the window (sudo apt install python3)`),
   and `skydeck install` prints `the window (skydeck window) needs python3 3.9 or newer; the
   commands do not`. The server itself is started through `/usr/bin/python3`, which keeps it from
@@ -3261,5 +3264,5 @@ file.
 | The window says `this window's key is not valid; run skydeck window again` | Its key was replaced (`--new-secret`), or a launch address was used too late. Close it and run `skydeck window`. |
 | The window says `something answers on port <n> that is not skydeck's server; nothing was sent to it` | Another program holds the port (see "Known limits"). Find and stop it; if a window was opened while it held the port, close every window, delete the window's profile folder and run `skydeck window --new-secret`. |
 | The window says `WSL has restarted since <time>: the sessions that were running have ended.` | WSL stopped (all its processes ended) and a new server answered. Resume the sessions in the window, or run `skydeck restore` in a terminal. Then see "Keeping WSL running". |
-| A resume card says `python3 3.9 or newer is needed to open terminals in the window (sudo apt install python3)` | Install python3 (`sudo apt install python3`); the next terminal opens with it. |
+| A resume card says `python3 3.9 or newer is needed to open terminals in the window (sudo apt install python3)` | Install python3 (`sudo apt install python3`; on a Mac the card names `xcode-select --install`); the next terminal opens with it. |
 | A hotkey of another program (a dictation tool, say) that works everywhere else does nothing while the window has the focus | The window's Edge runs elevated (as administrator), and a program that listens for keys system-wide without being elevated itself does not hear them while an elevated window has the focus. Task Manager's "Elevated" column says `Yes` for the window's Edge and `No` for the program. Open the page in an ordinary browser instead (`skydeck window --print-url`, the address pasted into a browser on this PC: that tab is not elevated, so the hotkey should work there; not tried here), or run the program elevated too (it then listens to every key with administrator rights). Where the program offers a hotkey registered with the system, that may reach the window (not tried here); Windows still does not let the program paste into it. |

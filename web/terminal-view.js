@@ -30,6 +30,7 @@ import { Terminal } from '../vendor/xterm/xterm/lib/xterm.mjs';
 import { SearchAddon } from '../vendor/xterm/addon-search/lib/addon-search.mjs';
 import { UnicodeGraphemesAddon } from '../vendor/xterm/addon-unicode-graphemes/lib/addon-unicode-graphemes.mjs';
 import { terminalKey } from './keys.js';
+import { MAC_FONT } from './theme-text.js';
 
 /**
  * @typedef {object} TerminalViewDeps
@@ -55,8 +56,6 @@ const MAX_ROWS = 500;
  *  colour and a joined emoji as its parts, squashed into two cells; "Segoe UI Emoji" here would
  *  draw ⏺ ⚠ ❤ as colour emoji, deaf to the program's colours. */
 const FONT = '"Cascadia Mono", "Cascadia Code", Consolas, monospace';
-/** The list where the server runs on a Mac, which has none of those; app.js sets `--term-font`. */
-export const MAC_FONT = 'Menlo, Monaco, monospace';
 /** Asked at each use: the welcome says which system it is. */
 const onMac = () => document.documentElement.dataset['system'] === 'mac';
 const font = () => (onMac() ? MAC_FONT : FONT);
@@ -283,9 +282,9 @@ export function createTerminalView(root, deps) {
       // xterm.js's own log quotes the program's output (ruled, task 33): nothing in the console.
       logLevel: 'off',
       linkHandler: oscLinks(t),
-      // Only a Mac's xterm.js reads it: Option+drag selects while the program has the mouse, as
-      // Shift+drag does elsewhere; without it nothing would.
-      macOptionClickForcesSelection: true,
+      // Option+drag selects while the program has the mouse, as Shift+drag does elsewhere. xterm.js
+      // reads it by the browser's system; a Linux server's page keeps its keys in a Mac's browser.
+      macOptionClickForcesSelection: onMac(),
     });
     t.xterm = xterm;
     xterm.loadAddon(new UnicodeGraphemesAddon());

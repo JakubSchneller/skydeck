@@ -158,7 +158,7 @@ export function socketPathLimit(system: Platform['system']): number {
   return system === 'mac' ? 104 : 108;
 }
 
-/** What says that a process still runs, for a message that could not read it (after "the boot id or"). */
+/** What says that a process runs, for a message that could not read it ("the boot id or …"). */
 export function processSource(system: Platform['system']): string {
   return system === 'mac' ? 'what ps says of it' : 'its /proc entry';
 }

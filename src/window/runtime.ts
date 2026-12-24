@@ -174,9 +174,9 @@ function holdsKeepers(platform: Platform, dir: string): boolean {
 
 /**
  * Creates the directory (0o700) and terms/ (0o700); refuses (RuntimeDirError, reason) when it is
- * not the user's, not 0o700, or a socket path would be 108 bytes or more (a Mac: 104). The socket paths are
- * checked first, so a refused directory is not created. A directory it creates gets exactly
- * 0o700 whatever the umask; an existing one is never changed.
+ * not the user's, not 0o700, or a socket path would be 108 bytes or more (a Mac: 104). The socket
+ * paths are checked first, so a refused directory is not created. A directory it creates gets
+ * exactly 0o700 whatever the umask; an existing one is never changed.
  */
 export function prepareRuntimeDir(platform: Platform, files: RuntimeFiles): void {
   // The longest socket path in it is a keeper's: terms/<12 hex>.sock.

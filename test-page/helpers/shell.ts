@@ -473,6 +473,8 @@ export function honest(
     /** The welcome's server id, or one per connection (1, 2, …). */
     serverId?: string | ((n: number) => string);
     bootId?: string;
+    /** The welcome says that the server runs on a Mac. */
+    system?: 'mac';
   },
 ): (conn: StandinConnection) => void {
   let n = 0;
@@ -522,6 +524,7 @@ export function honest(
               ? options.serverId(which)
               : (options.serverId ?? '0123456789abcdef'),
           bootId: options.bootId ?? 'stand-in-boot',
+          ...(options.system === undefined ? {} : { system: options.system }),
         };
         conn.send(
           mode === 'launch' && token !== undefined

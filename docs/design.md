@@ -1636,5 +1636,5 @@ inspecting local files, unless marked otherwise.
   itself). From follow-up F40 the window asks, on the new session, whether to carry them over
   (7.1, "Carry over after `/clear`"); nothing is copied without that answer.
 - Jumping to a terminal tab that is already open (step 2 leaves it out too).
-- On a Mac: the window, and the flags a process was started with (5.3 "Copies" and 7.6 rest on
-  them). `docs/plans/mac-port.md` plans both.
+- On a Mac: a browser started by `skydeck window`, and the flags a process was started with (5.3
+  "Copies" and 7.6 rest on them). `docs/plans/mac-port.md` plans both.

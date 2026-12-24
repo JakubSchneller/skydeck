@@ -8,11 +8,23 @@ import type { TestContext } from 'node:test';
 import type { Page } from 'playwright';
 
 import type { Platform } from '../src/platform/types.ts';
+import type { UpdatePayload } from '../src/window/protocol.ts';
 import { sleep } from '../test/helpers/keeper.ts';
 import { needsMac } from '../test/helpers/mac.ts';
 import { S1 } from '../test/helpers/platform.ts';
-import { browser } from './helpers/browser.ts';
-import { launched, showsText } from './helpers/shell.ts';
+import { availablePayload } from '../test/helpers/update.ts';
+import { browser, newPage } from './helpers/browser.ts';
+import {
+  connection,
+  honest,
+  launched,
+  scriptedList,
+  shownText,
+  showsText,
+  standinServer,
+  storeKey,
+} from './helpers/shell.ts';
+import type { StandinConnection } from './helpers/shell.ts';
 import {
   hexOf,
   inputOf,
@@ -194,6 +206,80 @@ test('the page of a server on a Mac', async (t) => {
       await until(async () => /shell-2$/m.test(await copied()), "the shell's text copied");
       assert.equal(read(), before, "nothing reached the session's program");
       assert.deepEqual(problems, [], 'the page reports no problem');
+    },
+  );
+
+  await t.test(
+    'the help, the tour, the update dialog and the bar of an update name a Mac’s keys and terminal',
+    async (t) => {
+      const secret = new Uint8Array(32).fill(97);
+      const conns: StandinConnection[] = [];
+      const standin = await standinServer(t, {
+        socket: honest(secret, {
+          system: 'mac',
+          open: (conn, message) => {
+            if (!conns.includes(conn)) conns.push(conn);
+            if (message['t'] === 'view') conn.send(scriptedList([], []));
+            if (message['t'] === 'act' && message['kind'] === 'update-look') {
+              const { id } = message;
+              const result = { ok: true, lines: [], error: null, sessionId: null };
+              conn.send({ t: 'result', id, ...result, update });
+            }
+          },
+        }),
+      });
+      const update: UpdatePayload = {
+        checking: false,
+        check: availablePayload({ blocked: 'it has changes of its own' }),
+        checkedAtNs: '1794474000000000000',
+        fetchedAtNs: '1794474000000000000',
+        failure: null,
+        applying: null,
+        version: '0.9.16',
+        log: '/x/update.log',
+        result: null,
+      };
+      const page = await newPage(t, chromium);
+      await page.goto(standin.url);
+      await storeKey(page, secret);
+      await page.goto(standin.url);
+      await connection(page, 'open');
+      const tell = (update: UpdatePayload): void => conns.at(-1)?.send({ t: 'update', update });
+
+      await page.keyboard.press('Control+Shift+H');
+      const terminal = await shownText(page, '#help [data-zone="terminal"]');
+      assert.match(terminal, /Cmd\+C ?Cmd\+V/);
+      assert.doesNotMatch(terminal, /Ctrl|Alt/);
+      const notes = await shownText(page, '#help .help-notes');
+      assert.match(notes, /The browser keeps Ctrl\+Tab and Ctrl\+Shift\+Tab for itself/);
+      assert.doesNotMatch(notes, /Ctrl\+W/);
+
+      await page.click('#help .help-tour');
+      let steps = '';
+      for (let step = 0; step < 20; step++) {
+        const next = page.locator('#tour button', { hasText: 'Next' });
+        steps += await page.evaluate(() => document.getElementById('tour')?.innerText ?? '');
+        if (!(await next.isVisible())) break;
+        await next.click();
+      }
+      assert.match(steps, /A restart of the Mac ends the running sessions\./);
+      assert.doesNotMatch(steps, /WSL/);
+      await page.keyboard.press('Escape');
+
+      tell(update);
+      await page.locator('#update-button').click();
+      await showsText(
+        page,
+        '#update-dialog',
+        /Once that is set right, in a terminal of your own: skydeck update/,
+      );
+      await page.keyboard.press('Escape');
+
+      const to = 'f'.repeat(40);
+      tell({ ...update, applying: { to, sinceNs: '1794474000000000000', name: '0.9.19' } });
+      await showsText(page, '#update-dialog', /being updated to 0\.9\.19/);
+      await standin.close();
+      await showsText(page, '#gone-text', /read it first; then, in a terminal: skydeck window$/);
     },
   );
 });
