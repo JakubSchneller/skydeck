@@ -70,13 +70,16 @@ function statLine(pid: number, parent: string, lstart: string): string {
   return `${pid} (?) ? ${parent} ${UNREAD_FIELDS} ${start}`;
 }
 
+/** Taken at load: tests replace process.kill to show that nothing is signalled. */
+const signal = process.kill.bind(process);
+
 /**
  * Whether a process has this pid now: signal 0 sends nothing and starts no program, so an end is
  * seen at once and not when the snapshot is next taken. Another user's process answers EPERM.
  */
 function pidExists(pid: number): boolean {
   try {
-    process.kill(pid, 0);
+    signal(pid, 0);
     return true;
   } catch (error) {
     return (error as NodeJS.ErrnoException).code !== 'ESRCH';
