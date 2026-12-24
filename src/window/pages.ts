@@ -643,6 +643,7 @@ export function createPages(deps: PagesDeps): Pages {
       version: fields.version,
       keepAlive: fields.keepAlive,
       nowNs: fields.nowNs,
+      ...(fields.system === undefined ? {} : { system: fields.system }),
     };
     conn.phase = 'start';
     send(conn, message);

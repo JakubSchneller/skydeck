@@ -12,6 +12,19 @@ import { gitCheckout, gitTestEnv } from '../helpers/git-checkout.ts';
 import { updateSeam } from '../helpers/update.ts';
 import { connectTestPage, serverSandbox, WAIT_MS } from '../helpers/window.ts';
 
+describe('the welcome', () => {
+  test('says that the server runs on a Mac; elsewhere it holds no such field', async (t) => {
+    const d = serverSandbox(t);
+    for (const system of ['mac', 'linux', undefined] as const) {
+      const server = await d.start({ platform: (p) => ({ ...p, system }) });
+      const { welcome } = await connectTestPage(t, d, server.server);
+      if (system === 'mac') assert.equal(welcome.system, 'mac');
+      else assert.equal(Object.hasOwn(welcome, 'system'), false);
+      await server.server.stop('the next one starts');
+    }
+  });
+});
+
 describe('a server on a Mac without the developer tools', () => {
   test('its start, its check for a newer skydeck and a check asked for start no stub; it says what it says without a python3 and a git', async (t) => {
     const d = serverSandbox(t, { window: { updateCheck: 'daily' } });

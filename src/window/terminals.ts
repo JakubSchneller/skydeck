@@ -246,8 +246,8 @@ const REDRAW_PAUSE_MS = 100;
 /** How long stopAll waits for a connection to take its park before it is closed anyway. */
 const STOP_WAIT_MS = 2000;
 
-const PYTHON_MISSING =
-  'python3 3.9 or newer is needed to open terminals in the window (sudo apt install python3)';
+const pythonMissing = (system: Platform['system']): string =>
+  `python3 3.9 or newer is needed to open terminals in the window (${system === 'mac' ? 'xcode-select --install' : 'sudo apt install python3'})`;
 const GAP_TEXT = "part of this terminal's output was lost while skydeck's server was not running";
 /** Ruled (review 2, K1): the gap after the server fell behind a flood is not the server's absence. */
 const SKIPPED_TEXT =
@@ -1780,7 +1780,7 @@ export function createRegistry(deps: RegistryDeps): Registry {
 
   function startError(kind: KeeperStartError['kind'], detail = ''): KeeperStartError {
     const messages: Record<KeeperStartError['kind'], string> = {
-      'python-missing': PYTHON_MISSING,
+      'python-missing': pythonMissing(platform.system),
       'path-too-long': `the terminal's socket path would be ${detail} bytes; a unix socket path must be shorter than ${socketPathLimit(platform.system)} bytes`,
       'spawn-failed': `the terminal's keeper could not be started${detail === '' ? '' : ` (${detail})`}`,
       stopping: "the server stopped while the terminal's keeper was starting",

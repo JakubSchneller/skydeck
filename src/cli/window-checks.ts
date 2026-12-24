@@ -16,6 +16,7 @@ import { isAbsolute, join } from 'node:path';
 
 import type { Config } from '../platform/config.ts';
 import { SkydeckError } from '../platform/errors.ts';
+import { processSource } from '../platform/paths.ts';
 import type { Places, RuntimeRule } from '../platform/paths.ts';
 import type { Env, Ns, Platform } from '../platform/types.ts';
 import type { Deck } from '../sessions/deck.ts';
@@ -948,7 +949,7 @@ async function checkKeepers(view: WindowView, report: Report): Promise<void> {
     } else if (state === 'unknown') {
       report(
         'info',
-        `keeper ${id}: whether it runs cannot be told (pid ${line.pid}; the boot id or its /proc entry cannot be read)`,
+        `keeper ${id}: whether it runs cannot be told (pid ${line.pid}; the boot id or ${processSource(view.facts.platform.system)} cannot be read)`,
       );
     } else {
       const keeper = line.keeper;

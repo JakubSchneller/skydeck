@@ -1048,6 +1048,7 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
         version: pkg.version,
         keepAlive: keepAlive.state(),
         nowNs: String(clock.nowNs()),
+        ...(platform.system === 'mac' ? { system: 'mac' as const } : {}),
       }),
       listFor,
       log,

@@ -305,6 +305,16 @@ describe('registry: starts that fail', () => {
     assert.deepEqual(r.registry.list(), []);
   });
 
+  test('python3 missing on a Mac: the message names the developer tools', async (t) => {
+    const box = await registrySandbox(t);
+    const env = { ...box.tp.platform.env, PATH: join(box.s.root, 'bare-bin') };
+    const r = box.registry({ platform: { ...box.tp.platform, system: 'mac', env } });
+    await assert.rejects(r.registry.spawn(box.spec()), {
+      message:
+        'python3 3.9 or newer is needed to open terminals in the window (xcode-select --install)',
+    });
+  });
+
   test('a keeper that ends at start (it refused its spec) → spawn-failed; nothing is kept', async (t) => {
     const box = await registrySandbox(t);
     const r = box.registry();

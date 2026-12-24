@@ -105,7 +105,7 @@ import { createShellPanel } from './shell-panel.js';
 import { LEAST_FALLBACK, MIN_ROWS } from './shell-panel-split.js';
 import { shellPress, shellRefusedText } from './shell-panel-text.js';
 import { createSwitcher, pickResumes } from './switcher.js';
-import { createTerminalView } from './terminal-view.js';
+import { createTerminalView, MAC_FONT } from './terminal-view.js';
 import { createTour } from './tour.js';
 import { TOUR_TEXTS } from './tour-text.js';
 import { createSettingsDialog } from './settings.js';
@@ -702,6 +702,11 @@ function clockTime(date) {
     .join(':');
 }
 
+/** Whether the server runs on a Mac, as its welcome said (the page never asks the browser). */
+function onMac() {
+  return document.documentElement.dataset.system === 'mac';
+}
+
 /**
  * S2 6.3's bar, with the time the server stopped answering.
  * @param {Date} since
@@ -710,7 +715,7 @@ function showGone(since) {
   const command = document.createElement('code');
   command.textContent = 'skydeck window';
   dom.goneText.replaceChildren(
-    `skydeck's server is not answering (since ${clockTime(since)}). Sessions in the window keep running unless WSL has stopped. To get back, open a WSL terminal and run: `,
+    `skydeck's server is not answering (since ${clockTime(since)}). Sessions in the window keep running unless ${onMac() ? 'the Mac has restarted' : 'WSL has stopped'}. To get back, open a ${onMac() ? '' : 'WSL '}terminal and run: `,
     command,
   );
   dom.gone.hidden = false;
@@ -1423,7 +1428,7 @@ function liftUpdateLock() {
 function showUpdateAway(sinceNs) {
   const since = clockTime(new Date(Number(BigInt(sinceNs) / 1_000_000n)));
   dom.goneText.replaceChildren(
-    ...awayParts(since, state.updateLog).map((part) => {
+    ...awayParts(since, state.updateLog, onMac()).map((part) => {
       if (part.code !== true) return part.text;
       const code = document.createElement('code');
       code.textContent = part.text;
@@ -2378,6 +2383,10 @@ function shownTerminal() {
  * @param {Date | null} lostSince
  */
 function welcomed(welcome, change, lostSince) {
+  if (welcome.system === 'mac') {
+    document.documentElement.dataset.system = 'mac';
+    document.documentElement.style.setProperty('--term-font', MAC_FONT);
+  }
   statusButtons.server(welcome.serverId);
   liftUpdateLock(); // F38: the server's `update` after `start` says what holds now
   dom.gone.hidden = true;
@@ -2389,7 +2398,7 @@ function welcomed(welcome, change, lostSince) {
     // S2 6.3: the terminals of the server that held them are gone.
     // The welcome carries no boot time: the moment the page lost the old server (ruled, task 26).
     showInfo(
-      `WSL has restarted since ${clockTime(lostSince ?? new Date())}: the sessions that were running have ended.`,
+      `${onMac() ? 'The Mac' : 'WSL'} has restarted since ${clockTime(lostSince ?? new Date())}: the sessions that were running have ended.`,
     );
     state.exits.clear();
   }
