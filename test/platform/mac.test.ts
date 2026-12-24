@@ -34,9 +34,11 @@ function fake(answers: Record<string, MacAnswer>): {
   proc: Proc;
   calls: string[];
   at: { ms: number };
+  gone: Set<number>;
 } {
   const calls: string[] = [];
   const at = { ms: 1000 };
+  const gone = new Set<number>();
   const proc = macProc(
     (command, args) => {
       const line = [command, ...args].join(' ');
@@ -46,8 +48,9 @@ function fake(answers: Record<string, MacAnswer>): {
       return answer;
     },
     () => at.ms,
+    (pid) => !gone.has(pid),
   );
-  return { proc, calls, at };
+  return { proc, calls, at, gone };
 }
 const ALL = '/bin/ps -A -o pid=,ppid=,lstart=';
 const one = (pid: number): string => `/bin/ps -o ppid=,lstart= -p ${pid}`;
@@ -74,6 +77,14 @@ describe('macProc with made-up answers', () => {
     proc.dropSnapshot?.();
     proc.stat(1);
     assert.deepEqual(calls, [ALL, ALL, ALL]);
+  });
+
+  test('a process that ended is gone at once, whatever the snapshot still holds', () => {
+    const { proc, calls, gone } = fake({ [ALL]: ok(SNAPSHOT) });
+    assert.notEqual(proc.stat(4242), null);
+    gone.add(4242);
+    assert.equal(proc.stat(4242), null);
+    assert.deepEqual(calls, [ALL]);
   });
 
   test('a pid the snapshot does not hold is asked alone before it counts as gone', () => {
@@ -167,8 +178,7 @@ describe('macProc on a Mac', { skip: needsMac() }, () => {
     assert.equal(parentPidFromStat(proc.stat(pid) ?? ''), process.pid);
     child.kill('SIGKILL');
     await once(child, 'exit');
-    proc.dropSnapshot?.();
-    assert.equal(proc.stat(pid), null);
+    assert.equal(proc.stat(pid), null, 'at once');
   });
 
   test('the boot id is a lower-case UUID, the release Darwin’s', () => {

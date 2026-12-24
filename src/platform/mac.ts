@@ -70,10 +70,24 @@ function statLine(pid: number, parent: string, lstart: string): string {
   return `${pid} (?) ? ${parent} ${UNREAD_FIELDS} ${start}`;
 }
 
-/** `run` and `nowMs` (a clock that never steps back) are the tests' to replace. */
+/**
+ * Whether a process has this pid now: signal 0 sends nothing and starts no program, so an end is
+ * seen at once and not when the snapshot is next taken. Another user's process answers EPERM.
+ */
+function pidExists(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== 'ESRCH';
+  }
+}
+
+/** The arguments are the tests' to replace; `nowMs` is a clock that never steps back. */
 export function macProc(
   run: MacRun = runSync,
   nowMs: () => number = () => performance.now(),
+  exists: (pid: number) => boolean = pidExists,
 ): Proc {
   let bootId: string | null = null;
   let snapshot: {
@@ -118,6 +132,9 @@ export function macProc(
     },
     stat(pid) {
       if (!Number.isSafeInteger(pid) || pid <= 0 || pid > PID_MAX) {
+        return null;
+      }
+      if (!exists(pid)) {
         return null;
       }
       const known = processes().get(pid);
