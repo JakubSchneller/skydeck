@@ -18,6 +18,7 @@ import { describe, test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { onMac } from '../helpers/mac.ts';
 import { sandbox } from '../helpers/sandbox.ts';
 import type { Sandbox } from '../helpers/sandbox.ts';
 
@@ -422,6 +423,7 @@ function launchReported(
 
 /** The hard core limit of this test process: a number of bytes, or `unlimited`. */
 function ownCoreHardLimit(): string {
+  if (onMac('there is no /proc to read it from when this file loads') !== false) return '0';
   const line = readFileSync('/proc/self/limits', 'utf8')
     .split('\n')
     .find((l) => l.startsWith('Max core file size'));

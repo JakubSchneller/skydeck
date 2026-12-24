@@ -363,8 +363,23 @@ process.stdin.on('data', (chunk: Buffer) => {
   }
 });
 
-function receive(chunk: Buffer): void {
-  if (chunk.length > 0) {
+let received = false;
+
+/**
+ * Typed before the stand-in put its terminal in raw mode, Enter comes as "\n". A Mac starts it
+ * slowly enough under load for a test to type that early; there the first input gets its "\r" back.
+ */
+function asTyped(chunk: Buffer): Buffer {
+  if (IS_MAC && !received && chunk.at(-1) === 0x0a) {
+    return Buffer.concat([chunk.subarray(0, -1), Buffer.from('\r')]);
+  }
+  return chunk;
+}
+
+function receive(bytes: Buffer): void {
+  if (bytes.length > 0) {
+    const chunk = asTyped(bytes);
+    received = true;
     record({ ev: 'input', hex: chunk.toString('hex') });
     pending += decoder.write(chunk);
   }
