@@ -2611,31 +2611,35 @@ describe('a server that answers but has not finished its start (ruled, server-fi
   });
 
   for (const distro of [true, false]) {
-    test(`doctor while a server finishes its start, with window.keepAlive "wsl" and ${distro ? 'WSL_DISTRO_NAME set: its keep-alive is starting — info' : 'no WSL_DISTRO_NAME: its keep-alive failed — the problem, also while it starts'} (by the server's own word)`, async (t) => {
-      const h = windowHarness(t, { keepAlive: 'wsl' });
-      slowServerStart(h, 8);
-      const url = await h.run(['--print-url'], {
-        env: distro ? { WSL_DISTRO_NAME: 'skydeck-test' } : { WSL_DISTRO_NAME: undefined },
-      }); // done once the server answers; its start goes on
-      assert.equal(url.code, 0, url.stderr);
-      const state = (await h.client().status()).keepAlive.state;
-      assert.equal(state, distro ? 'starting' : 'failed');
+    test(
+      `doctor while a server finishes its start, with window.keepAlive "wsl" and ${distro ? 'WSL_DISTRO_NAME set: its keep-alive is starting — info' : 'no WSL_DISTRO_NAME: its keep-alive failed — the problem, also while it starts'} (by the server's own word)`,
+      { skip: onMac('a server on a Mac runs no keep-alive') },
+      async (t) => {
+        const h = windowHarness(t, { keepAlive: 'wsl' });
+        slowServerStart(h, 8);
+        const url = await h.run(['--print-url'], {
+          env: distro ? { WSL_DISTRO_NAME: 'skydeck-test' } : { WSL_DISTRO_NAME: undefined },
+        }); // done once the server answers; its start goes on
+        assert.equal(url.code, 0, url.stderr);
+        const state = (await h.client().status()).keepAlive.state;
+        assert.equal(state, distro ? 'starting' : 'failed');
 
-      const r = await h.exec(['doctor']);
+        const r = await h.exec(['doctor']);
 
-      const info =
-        /^info +keep-alive: not confirmed yet: the window's server is starting, and its first check starts the keep-alive or takes over one that still runs$/m;
-      if (distro) {
-        assert.match(r.stdout, info);
-        assert.doesNotMatch(r.stdout, /WSL is not kept running while the window has/);
-      } else {
-        assert.doesNotMatch(r.stdout, info);
-        assert.match(
-          r.stdout,
-          /^problem +WSL is not kept running while the window has a server \(.*the keep-alive failed: WSL_DISTRO_NAME is not set/m,
-        );
-      }
-    });
+        const info =
+          /^info +keep-alive: not confirmed yet: the window's server is starting, and its first check starts the keep-alive or takes over one that still runs$/m;
+        if (distro) {
+          assert.match(r.stdout, info);
+          assert.doesNotMatch(r.stdout, /WSL is not kept running while the window has/);
+        } else {
+          assert.doesNotMatch(r.stdout, info);
+          assert.match(
+            r.stdout,
+            /^problem +WSL is not kept running while the window has a server \(.*the keep-alive failed: WSL_DISTRO_NAME is not set/m,
+          );
+        }
+      },
+    );
   }
 });
 
