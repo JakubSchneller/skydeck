@@ -53,6 +53,7 @@ import type { Presented } from '../../fixtures/fake-edge/page.ts';
 import { run as runSkydeck } from '../../helpers/install.ts';
 import { procStartOf, sleep, stillRuns, until } from '../../helpers/keeper.ts';
 import { killKeepersIn } from '../../helpers/kill.ts';
+import { IS_MAC, macServeChild } from '../../helpers/mac.ts';
 import { readRecords } from '../../helpers/standin.ts';
 import { connectTestPage, serverSandbox, untilStartDone, WAIT_MS } from '../../helpers/window.ts';
 import type { ServerSandbox } from '../../helpers/window.ts';
@@ -200,6 +201,7 @@ function isServe(program: StartedProgram): boolean {
  * command line runs bootstrap.mjs serve); null while there is none. Never another process.
  */
 function serveNodeOf(launcher: number): number | null {
+  if (IS_MAC) return macServeChild(launcher);
   let text: string;
   try {
     text = readFileSync(`/proc/${launcher}/task/${launcher}/children`, 'utf8');

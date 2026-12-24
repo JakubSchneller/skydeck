@@ -33,3 +33,17 @@ export function macProcStart(pid: number): number | null {
   const text = psField(pid, 'lstart');
   return text === null ? null : procStartFromLstart(text, 'utc');
 }
+
+/** The child of `launcher` that runs `bootstrap.mjs serve`, by its parent and command line; or null. */
+export function macServeChild(launcher: number): number | null {
+  const { stdout } = spawnSync('/bin/ps', ['-A', '-o', 'pid=,ppid=,command='], {
+    encoding: 'utf8',
+    env: { LC_ALL: 'C' },
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  for (const line of stdout.split('\n')) {
+    const found = /^\s*(\d+)\s+(\d+)\s.*bootstrap\.mjs serve( |$)/.exec(line);
+    if (found !== null && Number(found[2]) === launcher) return Number(found[1]);
+  }
+  return null;
+}

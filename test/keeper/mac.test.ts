@@ -1,6 +1,7 @@
 // The keeper where there is no /proc (S2 7.1): its process start and boot id come from ps and
 // sysctl, as numbers equal to skydeck's own. With stand-ins on any system, and for real on a Mac.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
@@ -29,6 +30,8 @@ async function startedWith(
   mkdirSync(proc);
   for (const [name, body] of Object.entries(scripts)) {
     writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    // A Mac checks a new program at its first run, which can take longer than the keeper waits.
+    spawnSync(join(bin, name));
   }
   const spec = box.spec();
   const child = await platform.processes.startDetached('python3', ['-I', KEEPER], {
