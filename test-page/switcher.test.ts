@@ -1202,7 +1202,6 @@ async function pickCases(t: TestContext, chromium: Browser): Promise<void> {
 
   await t.test(
     'Enter on a session that runs elsewhere (a stand-in the test runs outside the window) → its card with its pid; nothing is resumed',
-    { skip: onMac('port: until M3') },
     async (t) => {
       const ends: (() => Promise<void>)[] = [];
       t.after(async () => {

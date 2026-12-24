@@ -23,8 +23,8 @@ import type { Sandbox } from '../helpers/sandbox.ts';
 
 const ok = (stdout: string): MacAnswer => ({ code: 0, stdout, stderr: '' });
 const SNAPSHOT = [
-  '    1     0 Thu Nov  5 09:00:00 2026    ',
-  ' 4242     1 Thu Nov  5 09:12:33 2026    ',
+  '    1     0 ??       Thu Nov  5 09:00:00 2026    ',
+  ' 4242     1 ttys003  Thu Nov  5 09:12:33 2026    ',
   '',
 ].join('\n');
 const START = Date.UTC(2026, 10, 5, 9, 12, 33) / 1000;
@@ -52,7 +52,7 @@ function fake(answers: Record<string, MacAnswer>): {
   );
   return { proc, calls, at, gone };
 }
-const ALL = '/bin/ps -A -o pid=,ppid=,lstart=';
+const ALL = '/bin/ps -A -o pid=,ppid=,tty=,lstart=';
 const one = (pid: number): string => `/bin/ps -o ppid=,lstart= -p ${pid}`;
 const BOOT = '/usr/sbin/sysctl -n kern.bootsessionuuid';
 
@@ -122,7 +122,7 @@ describe('macProc with made-up answers', () => {
     }
     const { proc } = fake({ [ALL]: { code: 1, stdout: '', stderr: '' } });
     assert.throws(() => proc.stat(4242), /cannot read the processes \(exit 1\)/);
-    const other = fake({ [ALL]: ok(' 4242 1 Do Nov  5 09:12:33 2026\n') });
+    const other = fake({ [ALL]: ok(' 4242 1 ?? Do Nov  5 09:12:33 2026\n') });
     assert.throws(() => other.proc.stat(4242), /the start of process 4242/);
   });
 
@@ -145,14 +145,108 @@ describe('macProc with made-up answers', () => {
     assert.equal(missing.proc.kernelRelease(), null);
   });
 
-  test('uptimeCs is null and runs nothing, and so is what M1 leaves out', () => {
+  test('uptimeCs is null and runs nothing', () => {
     const { proc, calls } = fake({});
     assert.equal(proc.uptimeCs(), null);
-    assert.equal(proc.cmdline(4242), null);
-    assert.equal(proc.memAvailableMb(), null);
-    assert.equal(proc.fdTarget(4242, 0), null);
-    assert.equal(proc.tcpListening(80), null);
     assert.deepEqual(calls, []);
+  });
+
+  test('cmdline is what python3 prints, asked once for a process and again for another with its pid', () => {
+    const asked: string[] = [];
+    let snapshot = SNAPSHOT;
+    let answer: MacAnswer | null = ok(Buffer.from('claude\0--model\0\0').toString('hex'));
+    const at = { ms: 0 };
+    const proc = macProc(
+      () => ok(snapshot),
+      () => at.ms,
+      () => true,
+      (args) => {
+        asked.push(args.at(-1) ?? '');
+        return answer;
+      },
+    );
+    const text = (pid: number): string | null => {
+      const bytes = proc.cmdline(pid);
+      return bytes === null ? null : Buffer.from(bytes).toString();
+    };
+    assert.equal(text(4242), 'claude\0--model\0\0');
+    at.ms += 5000;
+    assert.equal(text(4242), 'claude\0--model\0\0');
+    assert.deepEqual(asked, ['4242']);
+    at.ms += 5000;
+    snapshot = SNAPSHOT.replace('09:12:33', '10:00:00');
+    answer = ok('');
+    assert.equal(text(4242), null, 'the answer of no form');
+    assert.deepEqual(asked, ['4242', '4242']);
+    assert.equal(text(999), null, 'no process');
+    for (const [pid, none] of [
+      [1, null],
+      [1, { code: 1, stdout: '', stderr: '' }],
+      [1, { code: 0, stdout: 'xyz', stderr: '' }],
+    ] as const) {
+      answer = none;
+      snapshot = snapshot.replace(/09:0\d:00/, (time) =>
+        time === '09:00:00' ? '09:01:00' : '09:02:00',
+      );
+      at.ms += 5000;
+      assert.equal(text(pid), null);
+    }
+  });
+
+  test('memAvailableMb: the free, inactive, speculative and purgeable pages of vm_stat', () => {
+    const lines = [
+      'Mach Virtual Memory Statistics: (page size of 16384 bytes)',
+      'Pages free:                                    40304.',
+      'Pages active:                                 224782.',
+      'Pages inactive:                               221428.',
+      'Pages speculative:                              3245.',
+      'Pages purgeable:                                 220.',
+      'Pages purged:                               86909170.',
+      '',
+    ];
+    const read = (answer: MacAnswer): number | null =>
+      fake({ '/usr/bin/vm_stat': answer }).proc.memAvailableMb();
+    const text = lines.join('\n');
+    assert.equal(read(ok(text)), Math.floor(((40304 + 221428 + 3245 + 220) * 16384) / 1024 / 1024));
+    assert.equal(read({ code: 1, stdout: text, stderr: '' }), null);
+    assert.equal(read(ok(text.replace('Pages inactive', 'Pages other'))), null);
+    assert.equal(read(ok('')), null);
+  });
+
+  test('fdTarget is the terminal of standard input, null for none and for another descriptor', () => {
+    const { proc } = fake({ [ALL]: ok(SNAPSHOT) });
+    assert.equal(proc.fdTarget(4242, 0), '/dev/ttys003');
+    assert.equal(proc.fdTarget(1, 0), null);
+    assert.equal(proc.fdTarget(4242, 1), null);
+    assert.equal(proc.fdTarget(777, 0), null);
+    assert.equal(fake({ [ALL]: { code: 1, stdout: '', stderr: '' } }).proc.fdTarget(1, 0), null);
+  });
+
+  test('tcpListening: a listener on any address, IPv4 or IPv6; null when netstat fails', () => {
+    const netstat = '/usr/sbin/netstat -an -p tcp';
+    const text = [
+      'Active Internet connections (including servers)',
+      'Proto Recv-Q Send-Q  Local Address          Foreign Address        (state)    ',
+      'tcp4       0      0  127.0.0.1.47613        *.*                    LISTEN     ',
+      'tcp6       0      0  *.8080                 *.*                    LISTEN     ',
+      'tcp4       0      0  127.0.0.1.50000        127.0.0.1.7613         ESTABLISHED',
+      '',
+    ].join('\n');
+    const { proc } = fake({ [netstat]: ok(text) });
+    for (const [port, listening] of [
+      [47613, true],
+      [8080, true],
+      [7613, false],
+      [50000, false],
+      [80, false],
+      [0, false],
+      [70_000, false],
+    ] as const) {
+      assert.equal(proc.tcpListening(port), listening, String(port));
+    }
+    for (const failed of [{ code: 1, stdout: '', stderr: '' }, ok('')]) {
+      assert.equal(fake({ [netstat]: failed }).proc.tcpListening(80), null);
+    }
   });
 });
 
@@ -179,6 +273,50 @@ describe('macProc on a Mac', { skip: needsMac() }, () => {
     child.kill('SIGKILL');
     await once(child, 'exit');
     assert.equal(proc.stat(pid), null, 'at once');
+  });
+
+  test('the arguments of a running program, byte for byte, whatever its path is and never a variable', async (t) => {
+    const s = sandbox(t);
+    const awkward = ['a b', '', '"\'\\', 'line\nbreak', 'žluť 🙂', '--flag=x=y', '$HOME', ''];
+    const holds = async (program: string, argv0: string, args: string[]): Promise<void> => {
+      const env = { NOT_AN_ARGUMENT: 'secret' };
+      const child = spawn(program, args, { argv0, env, stdio: ['pipe', 'pipe', 'ignore'] });
+      try {
+        await once(child.stdout, 'data'); // it runs, past every exec of its own
+        const bytes = realPlatform().proc.cmdline(child.pid ?? 0);
+        const expected = [argv0, ...args].map((arg) => `${arg}\0`).join('');
+        assert.equal(Buffer.from(bytes ?? []).toString(), expected, program);
+      } finally {
+        child.kill('SIGKILL');
+      }
+    };
+    for (let length = 1; length <= 9; length++) {
+      const program = join(s.root, 'n'.repeat(length));
+      symlinkSync(process.execPath, program);
+      const code = 'console.log(1); process.stdin.resume()';
+      await holds(program, 'the program', ['-e', code, '--', ...awkward]);
+    }
+    // An empty first argument: the kernel's filling before it is zeros too.
+    await holds('/bin/sh', '', ['-c', 'echo 1; read line; :', ...awkward]);
+    assert.equal(realPlatform().proc.cmdline(1), null, 'another user’s');
+  });
+
+  test('without a python3 to run the arguments are null', (t) => {
+    const s = sandbox(t);
+    const before = process.env['PATH'];
+    process.env['PATH'] = s.bin;
+    try {
+      assert.equal(realPlatform().proc.cmdline(process.pid), null);
+    } finally {
+      process.env['PATH'] = before;
+    }
+  });
+
+  test('the terminal of standard input: none for a program started without one', async () => {
+    const child = spawn('/bin/sleep', ['30'], { stdio: 'ignore', detached: true });
+    await once(child, 'spawn');
+    assert.equal(realPlatform().proc.fdTarget(child.pid ?? 0, 0), null);
+    child.kill('SIGKILL');
   });
 
   test('the boot id is a lower-case UUID, the release Darwin’s', () => {

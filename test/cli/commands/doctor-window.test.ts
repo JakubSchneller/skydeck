@@ -356,46 +356,42 @@ describe('doctor: the server', () => {
 // The port (A30)
 
 describe('doctor: the port', () => {
-  test(
-    'a foreign listener on window.port, seen in /proc/net/tcp: a problem; doctor binds nothing',
-    { skip: onMac('port: until M3') },
-    async (t) => {
-      const listener = createServer();
-      listener.listen(0, '127.0.0.1');
-      await once(listener, 'listening');
-      t.after(() => listener.close());
-      const address = listener.address();
-      assert.ok(typeof address === 'object' && address !== null);
-      const m = machine(t, { window: { port: address.port } });
-      let connections = 0;
-      listener.on('connection', (socket) => {
-        connections++;
-        socket.destroy();
-      });
+  test('a foreign listener on window.port, seen in /proc/net/tcp: a problem; doctor binds nothing', async (t) => {
+    const listener = createServer();
+    listener.listen(0, '127.0.0.1');
+    await once(listener, 'listening');
+    t.after(() => listener.close());
+    const address = listener.address();
+    assert.ok(typeof address === 'object' && address !== null);
+    const m = machine(t, { window: { port: address.port } });
+    let connections = 0;
+    listener.on('connection', (socket) => {
+      connections++;
+      socket.destroy();
+    });
 
-      // Every listen doctor would make goes through the platform's net: record them all.
-      const listens: unknown[] = [];
-      const net = {
-        ...m.platform.net,
-        listenHttp: (...args: Parameters<Platform['net']['listenHttp']>) => {
-          listens.push(args[0]);
-          return m.platform.net.listenHttp(...args);
-        },
-      };
+    // Every listen doctor would make goes through the platform's net: record them all.
+    const listens: unknown[] = [];
+    const net = {
+      ...m.platform.net,
+      listenHttp: (...args: Parameters<Platform['net']['listenHttp']>) => {
+        listens.push(args[0]);
+        return m.platform.net.listenHttp(...args);
+      },
+    };
 
-      const r = await doctor(m, { net });
+    const r = await doctor(m, { net });
 
-      lineOf(
-        r,
-        'problem',
-        new RegExp(
-          `something that is not this installation's window server listens on 127\\.0\\.0\\.1:${address.port}`,
-        ),
-      );
-      assert.deepEqual(listens, [], 'doctor binds nothing, not even for an instant (A30)');
-      assert.equal(connections, 0, 'no request is sent to a foreign program');
-    },
-  );
+    lineOf(
+      r,
+      'problem',
+      new RegExp(
+        `something that is not this installation's window server listens on 127\\.0\\.0\\.1:${address.port}`,
+      ),
+    );
+    assert.deepEqual(listens, [], 'doctor binds nothing, not even for an instant (A30)');
+    assert.equal(connections, 0, 'no request is sent to a foreign program');
+  });
 
   test('nothing listens: ok', async (t) => {
     const m = machine(t);
@@ -1612,30 +1608,26 @@ describe('doctor: from review 2', () => {
     );
   });
 
-  test(
-    'a server that answers on another port than window.port, which a foreign listener holds: a problem',
-    { skip: onMac('port: until M3') },
-    async (t) => {
-      const listener = createServer();
-      listener.listen(0, '127.0.0.1');
-      await once(listener, 'listening');
-      t.after(() => listener.close());
-      const address = listener.address();
-      assert.ok(typeof address === 'object' && address !== null);
-      const m = machine(t, { window: { port: address.port } });
-      await startFakeServe(t, m); // its ping says port 47613
+  test('a server that answers on another port than window.port, which a foreign listener holds: a problem', async (t) => {
+    const listener = createServer();
+    listener.listen(0, '127.0.0.1');
+    await once(listener, 'listening');
+    t.after(() => listener.close());
+    const address = listener.address();
+    assert.ok(typeof address === 'object' && address !== null);
+    const m = machine(t, { window: { port: address.port } });
+    await startFakeServe(t, m); // its ping says port 47613
 
-      const r = await doctor(m);
+    const r = await doctor(m);
 
-      lineOf(
-        r,
-        'problem',
-        new RegExp(
-          `something that is not this installation's window server listens on 127\\.0\\.0\\.1:${address.port}`,
-        ),
-      );
-    },
-  );
+    lineOf(
+      r,
+      'problem',
+      new RegExp(
+        `something that is not this installation's window server listens on 127\\.0\\.0\\.1:${address.port}`,
+      ),
+    );
+  });
 
   test('text from the server is shown sanitised: no escape, no bidi control, no forged line', async (t) => {
     const m = machine(t);

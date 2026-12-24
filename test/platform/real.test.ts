@@ -720,17 +720,13 @@ describe('real proc', () => {
     assert.ok(!line.endsWith('\n'));
   });
 
-  test(
-    'cmdline of this process contains the path of the Node.js binary',
-    { skip: onMac('port: until M3') },
-    () => {
-      const bytes = realPlatform().proc.cmdline(process.pid);
+  test('cmdline of this process contains the path of the Node.js binary', () => {
+    const bytes = realPlatform().proc.cmdline(process.pid);
 
-      assert.ok(bytes !== null);
-      assert.ok(text(bytes).includes(process.execPath));
-      assert.equal(bytes.at(-1), 0);
-    },
-  );
+    assert.ok(bytes !== null);
+    assert.ok(text(bytes).includes(process.execPath));
+    assert.equal(bytes.at(-1), 0);
+  });
 
   test('a process that does not exist reads as null', () => {
     const { proc } = realPlatform();
@@ -741,7 +737,7 @@ describe('real proc', () => {
     assert.equal(proc.stat(Number.NaN), null);
   });
 
-  test('memAvailableMb is a positive whole number', { skip: onMac('port: until M3') }, () => {
+  test('memAvailableMb is a positive whole number', () => {
     const mb = realPlatform().proc.memAvailableMb();
 
     assert.ok(mb !== null && mb > 0 && Number.isInteger(mb), String(mb));
@@ -1688,33 +1684,25 @@ describe('real proc: fdTarget and tcpListening', () => {
     },
   );
 
-  test(
-    'tcpListening is true for a port this process listens on and false once it closed',
-    { skip: onMac('port: until M3') },
-    async () => {
-      const { proc, net } = realPlatform();
-      const listener = await net.listenHttp(
-        { host: '127.0.0.1', port: 0 },
-        { request: (_req, res) => res.end() },
-      );
+  test('tcpListening is true for a port this process listens on and false once it closed', async () => {
+    const { proc, net } = realPlatform();
+    const listener = await net.listenHttp(
+      { host: '127.0.0.1', port: 0 },
+      { request: (_req, res) => res.end() },
+    );
 
-      assert.equal(proc.tcpListening(listener.port), true);
-      await listener.close();
-      assert.equal(proc.tcpListening(listener.port), false);
-    },
-  );
+    assert.equal(proc.tcpListening(listener.port), true);
+    await listener.close();
+    assert.equal(proc.tcpListening(listener.port), false);
+  });
 
-  test(
-    'tcpListening is false for a port nothing can listen on',
-    { skip: onMac('port: until M3') },
-    () => {
-      const { proc } = realPlatform();
+  test('tcpListening is false for a port nothing can listen on', () => {
+    const { proc } = realPlatform();
 
-      for (const port of [0, -1, 65_536, 1.5]) {
-        assert.equal(proc.tcpListening(port), false, String(port));
-      }
-    },
-  );
+    for (const port of [0, -1, 65_536, 1.5]) {
+      assert.equal(proc.tcpListening(port), false, String(port));
+    }
+  });
 });
 
 describe('real platform: randomness and identity', () => {

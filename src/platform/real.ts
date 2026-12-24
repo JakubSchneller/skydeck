@@ -37,7 +37,7 @@ import type { Duplex } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
 import { SkydeckError } from './errors.ts';
-import { macProc } from './mac.ts';
+import { macProc, runMacProgram } from './mac.ts';
 import { MAX_TIMER_MS, NS_PER_MS, uptimeCsFromText } from './time.ts';
 import type {
   Clock,
@@ -94,7 +94,10 @@ export function realPlatform(options: RealPlatformOptions = {}): Platform {
     ...(system === 'mac' ? { developerTools: toolsThere } : {}),
     clock: realClock(),
     files: realFiles(),
-    proc: system === 'mac' ? macProc() : realProc(),
+    proc:
+      system === 'mac'
+        ? macProc(undefined, undefined, undefined, macPython(env, guard))
+        : realProc(),
     runner: realRunner(guard),
     processes: realProcesses(guard),
     net: realNet(),
@@ -649,6 +652,18 @@ export function isUnusableStub(
   stubs: readonly string[] = DEVELOPER_TOOLS.stubs,
 ): boolean {
   return system === 'mac' && stubs.includes(program) && !toolsThere();
+}
+
+/** Runs the python3 on `env`'s PATH, as the keepers do; null when there is none to run. */
+function macPython(env: Env, guard: StartGuard): Parameters<typeof macProc>[3] {
+  return (args) => {
+    const program = candidatesOf('python3', undefined, env['PATH'] ?? DEFAULT_PATH).find(
+      isExecutable,
+    );
+    return program === undefined || guard(program, {}) !== null
+      ? null
+      : runMacProgram(program, args, env);
+  };
 }
 
 /** Refuses such a stub as a program that is not there (ENOENT), so every caller's words fit. */

@@ -1114,17 +1114,13 @@ describe('realTestPlatform (A36)', () => {
     assert.equal(tp.platform.processes, tp.processes);
   });
 
-  test(
-    'bootId overrides only the boot id; every other /proc read stays real',
-    { skip: onMac('port: until M3') },
-    (t) => {
-      const { platform } = realTestPlatform(t, { bootId: BOOT_B });
+  test('bootId overrides only the boot id; every other /proc read stays real', (t) => {
+    const { platform } = realTestPlatform(t, { bootId: BOOT_B });
 
-      assert.equal(platform.proc.bootId(), BOOT_B);
-      assert.ok(platform.proc.stat(process.pid)?.startsWith(`${process.pid} (`));
-      assert.notEqual(platform.proc.memAvailableMb(), null);
-    },
-  );
+    assert.equal(platform.proc.bootId(), BOOT_B);
+    assert.ok(platform.proc.stat(process.pid)?.startsWith(`${process.pid} (`));
+    assert.notEqual(platform.proc.memAvailableMb(), null);
+  });
 
   test('lives inside the sandbox with its environment; appRoot is the checkout', (t) => {
     const tp = realTestPlatform(t, { env: (s) => ({ EXTRA: s.root }) });
