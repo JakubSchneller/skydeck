@@ -7469,21 +7469,23 @@ each page's storage (follow-up F41, 12.14) unless a case asks for a context with
 - CI, on every pull request and every push to `main`, runs the newest leg of the Node matrix
   (Node 24). The oldest leg (Node 24.12) runs only when the workflow is started by hand
   (`workflow_dispatch`: the owner's decision, to save CI minutes), and a run started by hand runs
-  both legs. The work is split into three kinds of job that run side by side, so that a pull
+  both legs. The work is split into four kinds of job that run side by side, so that a pull
   request waits for its slowest job (about 10 minutes) and not for the sum of them (about 32
-  minutes when they ran in one job). The jobs are named `lint (node 24)`, `unit (node 24, 1/3)` and
-  `page (1/3)`: the Node version is in the name of the first two because a run started by hand has
-  both legs of them. `lint` runs format check, type checks,
+  minutes when they ran in one job). The jobs are named `lint (node 24)`, `unit (node 24, 1/3)`,
+  `unit (macos, 1/3)` and `page (1/3)`: the Node version is in the name of the first two because a
+  run started by hand has both legs of them. `lint` runs format check, type checks,
   `python3 -m py_compile bin/skydeck-keeper` and `shellcheck` on the shell scripts by name —
   `bin/skydeck`, `bin/skydeck-hook`, `bin/skydeck-keepalive` — because today's `shellcheck
   bin/skydeck*` would also match the python keeper; it also checks the shard lists (below).
   `unit (i/n)` runs `npm test` (keeper and
   server tests included; Ubuntu runners have python3; the vendored-files check of 16.6,
   `test/vendor/vendor.test.ts`, is a test in `npm test` that needs the packages `npm ci`
-  installed, so it has no step of its own). `page (i/n)` runs the page suite. CI does not run
+  installed, so it has no step of its own). `unit (macos, i/n)` runs `npm test` on a Mac with
+  Node 24, where the cases of what a Mac has not are skipped by name (`onMac`). `page (i/n)` runs
+  the page suite. CI does not run
   `npm run check` (format check, both type checks and the two suites in a row; it has neither
-  `shellcheck` nor `py_compile`). A suite runs in n shards, each a job of its own (three for each
-  suite; the job's `shard` list in the workflow holds `1/n` to `n/n`, each entry naming the count
+  `shellcheck` nor `py_compile`). A suite runs in n shards, each a job of its own (three for
+  each; the job's `shard` list in the workflow holds `1/n` to `n/n`, each entry naming the count
   too, so a wrong list, an entry added or left out, would leave files unrun or run twice with
   every job still green; a step of `lint` therefore reads the workflow as text and fails unless
   every `shard` list is exactly `1/n` to `n/n` for one n, there are as many lists as steps that
