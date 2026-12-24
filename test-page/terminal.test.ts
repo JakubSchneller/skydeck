@@ -674,11 +674,7 @@ test('the terminal view', async (t) => {
 
   await t.test(
     'OSC 52 writes the clipboard from the shown terminal of a focused, visible window only; not from a hidden terminal, an unfocused or hidden window, nor a read, a payload over 1 MiB or one that is not base64',
-    {
-      skip: onMac(
-        "a Mac's loopback takes less at once: the big payload gives the page a new stream",
-      ),
-    },
+    { skip: onMac("a Mac's loopback takes less at once than this case sends") },
     async (t) => {
       const l = await launched(t, chromium);
       const { page, d } = l;

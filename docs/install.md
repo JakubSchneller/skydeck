@@ -58,8 +58,9 @@ and every session started in it — also by `resume --window`, `new --window` an
 - **Node.js 24.12 or newer.** Check with `node --version`. If there is none, or the default `node` is
   older, see "On a fresh WSL" below, and "Install", step 2, for a newer one beside an older default.
   skydeck has no runtime dependencies.
-- **Claude Code, installed on this side (on Windows: inside WSL) and started at least once**, so that
-  `~/.claude` exists. skydeck relies on the file formats of Claude Code 2.1.3xx (design section 14).
+- **Claude Code, installed on this side (on Windows: inside WSL) and started at least once**, so
+  that `~/.claude` exists. skydeck relies on the file formats of Claude Code 2.1.3xx (design
+  section 14).
 - **`git`** to clone the repository.
 - **`gh`, the GitHub command line, logged in** (`gh auth login`; check with `gh auth status`), only
   for the status of pull requests and GitHub issues; the clone does not need it. Without it
