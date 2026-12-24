@@ -548,3 +548,14 @@ test('isLiveFileTrusted does not look at the boot id', (t) => {
   });
   assert.equal(isLiveFileTrusted(liveFile(t, 'busy.json'), proc), true);
 });
+
+test("readLiveFiles reads a Mac's procStart, the text of ps -o lstart= in UTC", (t) => {
+  const { platform, places } = testPlatform(t);
+  putVariant(places.claudeHome, '1.json', { pid: 1, procStart: 'Thu Nov  5 09:12:33 2026' });
+  putVariant(places.claudeHome, '2.json', { pid: 2, procStart: 'Fri Nov  5 09:12:33 2026' });
+  putVariant(places.claudeHome, '3.json', { pid: 3, procStart: 'čt lis  5 09:12:33 2026' });
+  assert.deepEqual(
+    readLiveFiles(platform.files, places.claudeHome).map((f) => f.procStart),
+    [Date.UTC(2026, 10, 5, 9, 12, 33) / 1000, null, null],
+  );
+});

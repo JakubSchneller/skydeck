@@ -899,3 +899,35 @@ describe('the uptime (#207, design 5.2)', () => {
     );
   });
 });
+
+describe('a file the hook wrote on a Mac', () => {
+  const LSTART = 'Thu Nov  5 09:12:33 2026    ';
+  const SECONDS = Date.UTC(2026, 10, 5, 9, 12, 33) / 1000;
+  /** The spool file of a start with `stat` empty and the Mac's lines, as the hook writes it. */
+  const text = (lstart: string, bootId = '6C1D2E3F-4A5B-4C6D-8E7F-9A0B1C2D3E4F'): string =>
+    spoolText(start({ uptime: '', bootId, procStart: null, argv: null })).replace(
+      '\n--\n',
+      `\nlstart=${lstart}\n--\n`,
+    );
+  const read = (content: string) => parseSpoolFile(spoolName(start({}), 1), content, never);
+
+  test('the start is the text of ps in seconds, the boot id lower case, no uptime, no command', () => {
+    const event = read(text(LSTART));
+    assert.equal(event.procStart, SECONDS);
+    assert.equal(event.bootId, '6c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f');
+    assert.equal('uptimeCs' in event, false);
+    assert.equal(event.argv, null);
+  });
+
+  test('a text in another form gives no start and no error', () => {
+    assert.equal(read(text('čt lis  5 09:12:33 2026')).procStart, null);
+    assert.equal(read(text('')).procStart, null);
+  });
+
+  test('a stat line wins over the text, and without a pid there is no start', () => {
+    const both = spoolText(start({})).replace('\n--\n', `\nlstart=${LSTART}\n--\n`);
+    assert.equal(read(both).procStart, parse(start({})).procStart);
+    const noPid = spoolText(start({ pid: null })).replace('\n--\n', `\nlstart=${LSTART}\n--\n`);
+    assert.equal(read(noPid).procStart, null);
+  });
+});
