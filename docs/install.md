@@ -81,18 +81,25 @@ installs them. Without them `skydeck doctor` says so, and skydeck starts neither
 would open an install window for each). The rest of this guide holds, but for what it says of WSL
 and Windows.
 
-**The window on a Mac** opens in a browser: `skydeck window --print-url`, in a terminal of your own,
-starts skydeck's server and prints an address; open it in Chrome. It works once and for 10 minutes,
-and the browser keeps the key, so later `http://127.0.0.1:47613/` is enough while the server runs.
-`skydeck window` alone starts no browser on a Mac yet: it says that Edge was not found. What "The
-window (step 2)" says holds, but for:
+**The window on a Mac** is a window of Google Chrome: `skydeck window`, in a terminal of your own,
+starts skydeck's server and opens it, with a profile folder of its own
+(`~/.local/state/skydeck/browser-profile`), so that your extensions do not run on the page. Another
+browser made from Chromium (Edge, Brave, Chromium) works too: set `window.browser` in `config.json`
+to the program inside its app, for example
+`"/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"`. `skydeck window --print-url`
+prints an address for any browser instead. What "The window (step 2)" says holds, but for:
 
 - Cmd+C, Cmd+V and Cmd+A copy, paste and select all, in the terminal too; Ctrl+C interrupts the
   program. The window's own keys are the same as elsewhere, with Ctrl, not Cmd. The browser keeps
   Ctrl+Tab for itself: Ctrl+Shift+O shows the previous session.
-- While a program takes the mouse itself, hold Option as you drag to select text (not Shift).
-- A link in the terminal opens with nothing yet: copy it.
-- There is no keep-alive, and none is needed. A restart of the Mac ends the sessions of the window.
+- While a program takes the mouse itself, hold Option as you drag to select text (not Shift). An
+  Option+click without a drag moves the program's cursor there, with arrow keys.
+- Cmd+click opens a link in a terminal (Ctrl+click is a Mac's right click), in your default browser.
+- There is no keep-alive, and none is needed. But while the Mac sleeps, every session stands still
+  until it wakes. To let sessions work on while you are away, keep it awake: `caffeinate -i` in a
+  terminal, or the Mac's own settings. A restart of the Mac ends the sessions of the window.
+- `window.edge` and `window.links` `"edge"` are errors in a Mac's `config.json`, and Settings shows
+  neither of them, nor `window.keepAlive`.
 
 Known limits of the commands on a Mac:
 
@@ -592,7 +599,7 @@ is one", in "Updating"). A value the file's rules refuse is refused beside it in
 (`"ticketUrl" must be null or an http or https address with {key} once, after its host`), and the
 file stays as it was.
 
-Every other key is under **Advanced (15 more settings)**, closed until you open it: there each key
+Every other key is under **Advanced (16 more settings)**, closed until you open it: there each key
 shows its value, its default and whether the file sets it. The keys marked `change` below are
 changed there (those marked `change, first` in the first part instead, as above), one at a time:
 `Save` (or Enter in its field), or `Default` to remove the key from the file. A key marked `shown`
@@ -748,8 +755,9 @@ is.
 ### What it needs
 
 - **python3 3.9 or newer**, the distribution's (Ubuntu ships it): it runs the keepers. Check with
-  `python3 --version`; when it is missing, `sudo apt install python3`. The commands do not need it.
-  Without it the window still lists the sessions, but no terminal opens (the resume card says
+  `python3 --version`; when it is missing, `sudo apt install python3` (on a Mac
+  `xcode-select --install`). The commands do not need it. Without it the window still lists the
+  sessions, but no terminal opens (the resume card says
   `python3 3.9 or newer is needed to open terminals in the window (sudo apt install python3)`),
   and `skydeck install` prints `the window (skydeck window) needs python3 3.9 or newer; the
   commands do not`. The server itself is started through `/usr/bin/python3`, which keeps it from
@@ -989,7 +997,8 @@ In `config.json` ("Configuration" above), all optional; "In the window" and "App
 |---|---|---|---|---|
 | `window.port` | `47613` | shown | after the window restarts | The server's port on `127.0.0.1`: a whole number from 1 to 65535. Keep it unchanged once windows were opened: a window keeps its key per port, so after a change the old windows cannot connect (close them) and `skydeck window` opens a new one. |
 | `window.edge` | `"/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"` | shown | after the window restarts | The Edge program: an absolute path in WSL. With `window.links` `"edge"` the links the window opens open with it too, in your own Edge profile. |
-| `window.profileDir` | `null` | shown | `skydeck window`, at its next run | The window's Edge profile folder: an absolute Windows path (`C:\…`, every backslash doubled in JSON). `null`: found as above. |
+| `window.browser` | `null` | shown | after the window restarts | The browser that shows the window: an absolute path to the program of a browser made from Chromium. `null`: on a Mac Google Chrome in `/Applications`, elsewhere `window.edge`. On Windows it is written as `window.edge` is, stands in its place everywhere (skydeck's lines go on calling it Edge), and a file with both keys is an error. |
+| `window.profileDir` | `null` | shown | `skydeck window`, at its next run | The window's Edge profile folder: an absolute Windows path (`C:\…`, every backslash doubled in JSON). `null`: found as above. On a Mac the browser's: an absolute path; `null`: `~/.local/state/skydeck/browser-profile`. |
 | `window.keepAlive` | `"wsl"` | change, first | after the window restarts | `"wsl"`: the server keeps WSL running while the window has anything running (below). `"off"`: it does not; for use with `instanceIdleTimeout=-1`: without it, WSL stops 15 seconds after its last Windows terminal closes, ending every session in the window. |
 | `window.links` | `"default"` | change, first | at once | Where the links the window opens go — a Ctrl+click on an address in a terminal, a pull request in the list or the header, the ticket chip. `"default"`: your Windows default browser, where you are logged in (skydeck runs `rundll32.exe url.dll,FileProtocolHandler <address>`). `"edge"`: your own Edge profile (`window.edge`). Anything else: `<file>: "window.links" must be "default" or "edge"`. When `rundll32.exe` cannot be started from WSL at all (the file is missing, interop is off), the key bar says `the link could not be opened: the default browser could not be started (window.links "edge" opens links in Edge)`; when Windows stops it afterwards (privilege management), nothing opens and nothing is said: then set `"edge"`. With `"default"` each link is one start of `rundll32.exe url.dll,FileProtocolHandler`, which a managed PC's security monitoring may record; with `"edge"` skydeck starts Edge itself and does not use that program. |
 | `window.updateCheck` | `"hourly"` | change, first | at once | How often the window's server looks for a newer skydeck by itself, with a `git fetch` of skydeck's own checkout; the title bar says `Update available` while one is known ("Updating" below), and nothing is applied without a click. `"hourly"`: when it starts, then an hour after its last check; `"15min"`: every 15 minutes; `"daily"`: once a day (each also an hour after a check that failed, 15 minutes with `"15min"`). `"off"`: it does not look by itself; Check now in Settings still does. A file that says `"daily"` or `"off"` keeps it. Anything else: `<file>: "window.updateCheck" must be "off", "15min", "hourly" or "daily"`. |
@@ -2567,10 +2576,10 @@ an installation that uses only the commands is judged as before.
 | port | Something that is not this installation's server listens on `127.0.0.1:<window.port>` inside WSL (`doctor` only reads `/proc/net/tcp`; a program on the Windows side cannot be seen from WSL). Stop it, or set `window.port`. |
 | launch alarm | A launch address was used twice, so another program may have skydeck's key: run `skydeck window --new-secret`. |
 | update | Never a problem: what the window's last check for a newer skydeck found ("Updating" below) — `update: 3 new commits on origin/main (fetched 2h ago); skydeck update applies them`, `update: skydeck is up to date (…) (fetched 2h ago)`, or `update: never checked …` —, and, when its last fetch failed, when and why. `doctor` itself uses no network: it reads what the window's server stored. |
-| keep-alive | A server or a terminal runs and neither the keep-alive nor `instanceIdleTimeout=-1` is in effect (above). |
+| keep-alive | A server or a terminal runs and neither the keep-alive nor `instanceIdleTimeout=-1` is in effect (above). Always `ok` on a Mac, which needs none. |
 | interop | `WSL_INTEROP` is not set in this shell (it cannot start Windows programs), or `<runtimeDir>/interop`, the link the sessions' Windows programs (an image paste) go through, points at nothing that answers: `skydeck window --restart`. |
 | the C: drive | It is not mounted at `/mnt/c`. |
-| Edge | `window.edge` does not exist or is not a file. |
+| Edge | `window.edge`, or the `window.browser` set in its place, does not exist or is not a file. On a Mac the browser: Google Chrome, or `window.browser`. |
 | profile folder | It cannot be found and `window.profileDir` is not set. |
 | runtime directory | The directory of the server's and the keepers' sockets is not yours or not mode 700, or a socket path in it would be 108 bytes (on a Mac 104) or longer. `info` when `XDG_RUNTIME_DIR` is passed over because you do not linger (`loginctl enable-linger <you>` makes it usable). |
 | vendored files | A file of `vendor/MANIFEST.json` is missing or changed: a broken checkout (`git status`). |
@@ -3139,7 +3148,8 @@ does and says `stopped skydeck's window server; <n> terminals in the window keep
 sessions in the window and their keepers are never stopped), and when the window's Edge profile
 folder exists it names it: `the window's Edge profile is in
 C:\Users\you\AppData\Local\skydeck\edge-profile; Edge wrote it and skydeck leaves it (delete it
-yourself)`. Then it undoes the install, in this order:
+yourself)` (on a Mac `the window's browser profile is in …`). Then it undoes the install, in this
+order:
 
 1. **Settings.** When the settings file is still exactly what install wrote, and the backup install
    made still exists and holds no hook entry of skydeck's, the file is replaced by that backup
@@ -3249,7 +3259,7 @@ file.
 | A command works in your own terminal and fails in a session of the window (a missing variable, certificate or `PATH` entry) | The window's sessions have the environment its server took when it started. Run `skydeck doctor` in that terminal (or in the session): its `info` line names the variables the server lacks or has with another value ("When a session lacks a variable your terminal has"). To apply, open a new terminal and run `skydeck window --restart`, then restart the sessions that need it. |
 | `skydeck doctor` in the window says `a fresh login shell (<path>) did not finish within 10 s and was stopped, …` (or `printed no environment`) | A startup file of your login shell waits for something, stops halfway, or hands over to another shell (`exec zsh`) when it runs with no input. Run `skydeck doctor` in a terminal of your own to compare that terminal instead. |
 | `skydeck: the window's server is not started from inside a Claude Code session: …` | `skydeck window` was run as a `!` command of a Claude Code session, or from a shell that inherited `CLAUDECODE`. Run it in a WSL terminal of your own. |
-| `skydeck: Edge was not found at <path>; set window.edge in <config path>, or open the window in any browser with skydeck window --print-url` | Edge is not at the default place: set `window.edge`. The server keeps running. |
+| `skydeck: Edge was not found at <path>; set window.edge in <config path>, or open the window in any browser with skydeck window --print-url` | Edge is not at the default place: set `window.edge`. The server keeps running. On a Mac the line names the browser and `window.browser`. |
 | `skydeck: Edge was started, but no window connected within 30 seconds; open the window in any browser with skydeck window --print-url` | Edge did not open the page in time (a slow cold start, a blocked start: write down what Windows showed, manual check W20). Run `skydeck window` again, or use `--print-url`. |
 | `skydeck: port <n> on 127.0.0.1 is used by another program; set window.port in <config path>` | Another program inside WSL holds the port: stop it, or set `window.port`. |
 | `skydeck: the window's server runs from <checkout>; run skydeck window there, or skydeck window --restart here to replace it` | A server of another checkout runs. |
@@ -3261,5 +3271,5 @@ file.
 | The window says `this window's key is not valid; run skydeck window again` | Its key was replaced (`--new-secret`), or a launch address was used too late. Close it and run `skydeck window`. |
 | The window says `something answers on port <n> that is not skydeck's server; nothing was sent to it` | Another program holds the port (see "Known limits"). Find and stop it; if a window was opened while it held the port, close every window, delete the window's profile folder and run `skydeck window --new-secret`. |
 | The window says `WSL has restarted since <time>: the sessions that were running have ended.` | WSL stopped (all its processes ended) and a new server answered. Resume the sessions in the window, or run `skydeck restore` in a terminal. Then see "Keeping WSL running". |
-| A resume card says `python3 3.9 or newer is needed to open terminals in the window (sudo apt install python3)` | Install python3 (`sudo apt install python3`); the next terminal opens with it. |
+| A resume card says `python3 3.9 or newer is needed to open terminals in the window (sudo apt install python3)` | Install python3 (`sudo apt install python3`; on a Mac the card names `xcode-select --install`); the next terminal opens with it. |
 | A hotkey of another program (a dictation tool, say) that works everywhere else does nothing while the window has the focus | The window's Edge runs elevated (as administrator), and a program that listens for keys system-wide without being elevated itself does not hear them while an elevated window has the focus. Task Manager's "Elevated" column says `Yes` for the window's Edge and `No` for the program. Open the page in an ordinary browser instead (`skydeck window --print-url`, the address pasted into a browser on this PC: that tab is not elevated, so the hotkey should work there; not tried here), or run the program elevated too (it then listens to every key with administrator rights). Where the program offers a hotkey registered with the system, that may reach the window (not tried here); Windows still does not let the program paste into it. |

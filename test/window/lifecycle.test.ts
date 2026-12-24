@@ -1675,6 +1675,17 @@ test('stopServer: a lock naming a keeper, pid 1 or this very process is refused,
   assert.deepEqual(d.processes.signals, []);
 });
 
+test('findServer on a Mac: the same error names what ps says, not /proc', async (t) => {
+  const { d } = startingDeck(t);
+  const deck = deckWith(d.deck, { proc: { bootId: () => null } });
+  const mac = { ...deck, platform: { ...deck.platform, system: 'mac' } } as const;
+  await assert.rejects(findServer(mac, '/checkout', BUILD, { pingMs: 1000 }), {
+    name: 'SkydeckError',
+    message:
+      "cannot tell whether the window's server (pid 4242) still runs: the boot id or what ps says of it cannot be read",
+  });
+});
+
 test('stopServer: a holder of the lock that cannot be judged is an error; a dead one is nothing to stop — nothing signalled, no wait', async (t) => {
   const { d } = startingDeck(t);
   const noBoot = deckWith(d.deck, { proc: { bootId: () => null } });

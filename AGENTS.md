@@ -21,7 +21,7 @@ the window also needs Microsoft Edge on the Windows side. Run `uname -sr`:
 - `Linux` with `WSL2` in the release: go on. `Linux` with no `microsoft` (any case): plain Linux; go
   on, and tell the human: the commands work there, the window does not. Other `Linux` (WSL1): STOP.
 - `Darwin`: a Mac; if `xcode-select -p` fails, STOP: `xcode-select --install` first. Go on, and tell
-  the human: the window opens in Chrome, at the address their `skydeck window --print-url` prints.
+  the human: the window needs Google Chrome (or `window.browser` in `config.json`, the guide's way).
 - Anything else, or no `uname` (PowerShell, Git Bash): you run on the Windows side, where skydeck
   would record nothing. STOP: both must run inside WSL; `skydeck install` refuses by itself there.
 
@@ -107,8 +107,8 @@ logged-out `gh`, `info` for the window's until it is used. Other problems are th
 
 **6. Tell the human, at the end:** what changed (above), and that `skydeck uninstall` undoes it
 (keeping the database, the backups and the ← setting); that `skydeck window` is theirs, in a
-terminal of their own, first with a new session in a scratch folder they can lose (without Edge:
-`skydeck window --print-url`); and that `docs/quick-start.md` is their first ten minutes.
+terminal of their own, first with a new session in a scratch folder they can lose (without Edge, or
+Chrome: `skydeck window --print-url`); and that `docs/quick-start.md` is their first ten minutes.
 
 **Never:**
 
