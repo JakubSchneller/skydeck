@@ -1044,7 +1044,9 @@ The keeper:
 
 1. makes itself non-dumpable (2) before it reads the spec — when `prctl` fails it writes
    `keeper -: dumpable` and goes on, dumpable, under the 1-byte soft core limit it inherits from
-   `serve` (ruled, plan task 9) — creates its socket (mode 600; the directory is 700) and writes
+   `serve` (ruled, plan task 9); on a Mac, which has no `prctl` and writes a dump only where the
+   soft core limit allows one, it sets its own soft limit to 0 and the program gets the old one back
+   — creates its socket (mode 600; the directory is 700) and writes
    its `<id>.pid` line (4.2) with `started` 0. It does **not** start the program. A connection alone never starts it either: only the start message `G` of a
    screen side does (8.1), and only while the clock (`time.time_ns()`) is before `startBy`. Then it
    forks the program with `pty.fork()` at the current size, sends `T` with the program's pid and
@@ -1065,7 +1067,8 @@ The keeper:
    `uninstall` read the `.pid` lines and `/proc`, or ask the server (16.2, 16.3). A connection is
    passive until its first frame, which must be `C` (**claim**, 8.1): it makes the connection the
    screen side, replacing an earlier one (a restarted server must not wait for a half-dead
-   connection to time out). It accepts only a peer with its own user id (`SO_PEERCRED`).
+   connection to time out). It accepts only a peer with its own user id (`SO_PEERCRED`; on a Mac
+   `getpeereid`).
 4. reads the pty and keeps every chunk as a record in the tail; never interprets it, but for one
    rule: a record never ends inside a UTF-8 character. The first bytes (at most three) of a
    character the program has not finished writing wait for the next read and go in front of it;
@@ -1094,6 +1097,11 @@ The keeper:
 8. ends as 7.8 says.
 
 Memory: about 12 MB plus the snapshot and the tail (verified with the prototype, section 21).
+
+On a Mac (told by a `/proc/self/stat` that cannot be read) the keeper reads a process start with
+`LC_ALL=C TZ=UTC ps -o lstart= -p <pid>`, as whole seconds since 1970, and the boot id with `sysctl
+-n kern.bootsessionuuid`, in lower case: the numbers design 5.5 gives. What it says is the same, so
+its version is.
 
 ### 7.2 The screen side
 
