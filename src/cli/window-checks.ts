@@ -840,8 +840,8 @@ const HOW: Record<RuntimeRule | 'record', string> = {
 /**
  * S2 16.3 runtime directory (4.2): the one the store records, or the rule's; a problem when `serve`
  * would refuse it (prepareRuntimeDir's rule: not the user's, not 700, a socket path of 108 bytes or
- * more, on a Mac 104), judged without creating anything. `info` when XDG_RUNTIME_DIR was passed over because the
- * user does not linger.
+ * more, on a Mac 104), judged without creating anything. `info` when XDG_RUNTIME_DIR was passed
+ * over because the user does not linger.
  */
 function checkRuntimeDir(view: WindowView, report: Report): void {
   const { platform } = view.facts;
