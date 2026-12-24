@@ -119,8 +119,8 @@ function checkAddress(port: number, token: string): void {
 }
 
 /**
- * S2 5.3: starts browserProgram (`window.edge`, or a set `window.browser`) with edgeArgs for the window's profile folder (S2 5.4:
- * `window.profileDir`, or derived). `{ ok: false, line }` when the folder cannot be derived or
+ * S2 5.3: starts browserProgram (`window.edge`, or a set `window.browser`) with edgeArgs for the
+ * window's profile folder (S2 5.4: `window.profileDir`, or derived). `{ ok: false, line }` when the folder cannot be derived or
  * cannot be passed to Edge, and when Edge cannot be started — S2 5.3's line when the program does
  * not exist. Edge's exit says nothing about the window, so it is not waited for. A RangeError for
  * a port or a token that cannot be part of the address (the caller's mistake, not the user's).
@@ -187,9 +187,12 @@ export function browserName(program: string): string {
   return basename(program);
 }
 
+/** The name of the browser's profile folder in skydeck's state folder. */
+export const MAC_PROFILE = 'browser-profile';
+
 /** S2 5.4 on a Mac: `window.profileDir`, or a folder of skydeck's own. */
 export function macProfileDir(window: Pick<WindowConfig, 'profileDir'>, places: Places): string {
-  return window.profileDir ?? join(places.stateDir, 'browser-profile');
+  return window.profileDir ?? join(places.stateDir, MAC_PROFILE);
 }
 
 /**

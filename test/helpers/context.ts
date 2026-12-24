@@ -20,7 +20,7 @@ export interface TestCtx {
   terminate: (signal: TerminateSignal) => void;
 }
 
-/** A platform whose every member but `system` throws: enough for `--help` and `--version`, nothing more. */
+/** A platform whose every member but `system` throws: enough for `--help` and `--version`. */
 function noPlatform(): Platform {
   return new Proxy({} as Platform, {
     get(_target, key) {

@@ -38,8 +38,8 @@ export interface Sandbox {
    * The complete environment for a child process. Nothing is inherited from the developer's
    * shell. Extra entries override the defaults; an entry set to `undefined` removes one. It
    * carries SKYDECK_TEST_NO_WINDOWS=1, so a skydeck started with it refuses Windows programs (A32).
-   * SKYDECK_TEST_CONFIG_SYSTEM=linux: the suite's config.json files name `window.edge`, which a real
-   * `skydeck` on a Mac would refuse; a test of a Mac's own config.json removes it.
+   * SKYDECK_TEST_CONFIG_SYSTEM=linux: the suite's config.json files name `window.edge`, which a
+   * real `skydeck` on a Mac would refuse; a test of a Mac's own config.json removes it.
    * While SKYDECK_TEST_CLOCK_STEP is set it also carries that variable and the `NODE_OPTIONS` that
    * give a Node.js child the stepped wall clock (test/helpers/clock-step.ts).
    */

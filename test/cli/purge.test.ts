@@ -177,6 +177,35 @@ describe('purgeDir: every entry of each list is removed, with the directory', ()
   }
 });
 
+describe('purgeDir: the browser’s profile folder on a Mac', () => {
+  test('kept, with what it holds; foreign elsewhere, and on a Mac when it is no folder', (t) => {
+    const { platform, root } = platformOf(t);
+    const dir = join(root, 'state');
+    const profile = join(dir, 'browser-profile');
+    mkdirSync(join(profile, 'Default'), { recursive: true });
+    writeFileSync(join(dir, 'hook.log'), '');
+    const foreign = {
+      kind: 'left',
+      why: 'holds browser-profile, which skydeck did not write',
+    };
+
+    assert.deepEqual(purgeDir(platform, dir, stateDirSpec(STORE_ID)), foreign);
+    assert.deepEqual(readdirSync(dir).length, 2);
+    const mac = stateDirSpec(STORE_ID, 'mac');
+    assert.deepEqual(purgeDir(platform, dir, mac), { kind: 'kept', name: 'browser-profile' });
+    assert.deepEqual(readdirSync(dir), ['browser-profile']);
+    assert.ok(existsSync(join(profile, 'Default')));
+    writeFileSync(join(dir, 'notes.txt'), '');
+    assert.deepEqual(purgeDir(platform, dir, mac), {
+      kind: 'left',
+      why: 'holds notes.txt, which skydeck did not write',
+    });
+    renameSync(profile, join(root, 'elsewhere'));
+    symlinkSync(join(root, 'elsewhere'), profile);
+    assert.deepEqual(purgeDir(platform, dir, mac), foreign);
+  });
+});
+
 describe("purgeDir: the update's log (F38)", () => {
   test("update.log, update.log.1 and .update.log.1.tmp go as the server's logs do; update.log.2 is not skydeck's: left alone", (t) => {
     const { platform, root } = platformOf(t);

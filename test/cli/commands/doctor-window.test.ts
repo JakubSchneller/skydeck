@@ -524,6 +524,7 @@ describe("doctor: the window's last check for a newer skydeck (F38)", () => {
   async function doctorAt(
     m: WindowMachine,
     commit: string | null = HEAD,
+    over: Partial<Platform> = {},
   ): Promise<{ r: Lines; root: string; gitCalls: string[][] }> {
     const root = join(m.s.root, 'checkout');
     mkdirSync(root, { recursive: true });
@@ -537,7 +538,7 @@ describe("doctor: the window's last check for a newer skydeck (F38)", () => {
       }
       return runResult({});
     });
-    const r = await doctor(m, { runner, appRoot: root });
+    const r = await doctor(m, { ...over, runner, appRoot: root });
     return { r, root, gitCalls };
   }
 
@@ -652,6 +653,18 @@ describe("doctor: the window's last check for a newer skydeck (F38)", () => {
       /^info {5}update: 3 new commits on origin\/main \(fetched 2h ago\); skydeck update applies them$/,
     );
     assert.ok(gitCalls.every((args) => !args.includes('fetch')));
+  });
+
+  test('on a Mac: the same line', async (t) => {
+    const m = machine(t, { env: () => ({ SKYDECK_TEST_CONFIG_SYSTEM: undefined }) });
+    writeFileSync(m.places.configPath, '{}');
+    mkdirSync(root(m), { recursive: true });
+    writeCheck(m.deck.store, entry(m, root(m)));
+    lineOf(
+      (await doctorAt(m, HEAD, { system: 'mac' })).r,
+      'info',
+      /^info {5}update: 3 new commits on origin\/main \(fetched 2h ago\); skydeck update applies them$/,
+    );
   });
 
   test('up to date, and a look that cannot tell', async (t) => {

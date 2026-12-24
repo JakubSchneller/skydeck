@@ -186,7 +186,8 @@ A server restart leaves keepers, programs and the keep-alive running. A keeper n
 the server: it keeps its program, its pty and its stream while no server is connected.
 
 On a Mac there is no WSL and no Windows: no keep-alive runs (6.1), no interop link is made (6.4),
-and `skydeck window` starts no browser yet: `skydeck window --print-url` prints the address.
+the window's browser is Google Chrome or the one `window.browser` names (5.3), and a link opens with
+`/usr/bin/open` (9.6).
 
 ### 4.2 Places
 
@@ -5849,7 +5850,7 @@ screen's describe Advanced, which keeps F36's screen whole.
   saved as they are picked, from F38 `window.updateCheck`, in its group Updates, from issue #184
   `window.copyOnSelect`, in The window, and `window.webAddresses`, in Links, from issue #234
   `window.envHint`, in The window, from issue #236 `window.sessionHint`, in The window: Advanced
-  holds 15).
+  holds 16, on a Mac 15).
   Shown only, its value as text and `names a program: it is changed in the file only` (`names a
   folder`, `is the window's port`): `claudeHome`, `claudeCommand`, `ticketStatus`, `buttons`,
   `window.port`, `window.edge`, `window.browser`, `window.profileDir`. On a Mac the server sends no
@@ -6498,7 +6499,8 @@ Before what it does in step 1:
   `update` say the same words with the same count).
 - it names the Edge profile folder — the configured one, or the derived one (5.4) — when that
   folder exists (Edge creates it at the window's first start): `the window's Edge profile is in
-  <folder>; Edge wrote it and skydeck leaves it (delete it yourself)`.
+  <folder>; Edge wrote it and skydeck leaves it (delete it yourself)`. On a Mac (5.4): `the window's
+  browser profile is in <folder>; the browser wrote it and skydeck leaves it (delete it yourself)`.
 
 `--purge` refuses (exit 1) while any keeper is alive — by its `.pid` line and design 5.5's rule,
 never by connecting to it (7.1); a line that cannot be told dead counts as alive (4.2) — naming the
@@ -6567,7 +6569,8 @@ are problems.
 On a Mac the interop and C: drive lines are left out. The keep-alive line is `ok`:
 `keep-alive: a Mac needs none; while it sleeps, every session stands still until it wakes`. The Edge
 line is the browser's, `the window's browser: <path>`, and its problem names `window.browser`; the
-profile folder line names the folder of 5.4; the port line says that what holds the port is not known on a Mac.
+profile folder line names the folder of 5.4; the port line says that what holds the port is
+not known on a Mac.
 
 In a test sandbox (`SKYDECK_TEST_NO_WINDOWS=1`, 17) `doctor` and `uninstall` read nothing under
 `/mnt/`: the directory `SKYDECK_TEST_MNT_C` names stands for `/mnt/c`, and without it the C: drive
@@ -7058,6 +7061,12 @@ reaches the stub; the default would hand it to `rundll32.exe`, which is refused)
 about them, and points the first interop candidate (6.4) into the sandbox. A test of the default
 browser stands in for `rundll32.exe` in its own platform and never passes it on. Without the
 variable nothing is refused: the rule belongs to the tests, not to skydeck.
+
+On a Mac the same variable also refuses `/usr/bin/open` and every program inside an app
+(`….app/Contents/MacOS/`), so that no test opens a browser. And since those `config.json` files name
+`window.edge`, which a Mac refuses, the sandbox's environment carries
+`SKYDECK_TEST_CONFIG_SYSTEM=linux`: beside `SKYDECK_TEST_NO_WINDOWS=1`, and only there, it has the
+file judged by the rules of WSL and Linux. A test of a Mac's own file takes it out.
 
 **No check of this repository, enforced** (follow-up F38). A test server's app root is this
 repository, and the window's server checks its own checkout for a newer skydeck (16.5): in a marked

@@ -1820,13 +1820,19 @@ describe('skydeck window on a Mac (S2 5.3, 5.4)', () => {
     );
   });
 
-  test('--help names Google Chrome, not Edge, Windows or WSL', async (t) => {
+  test('--help and usage errors name Google Chrome, not Edge, Windows or WSL', async (t) => {
     const h = macHarness(t);
-
-    const { stdout } = await h.run(['--help'], MAC);
-
-    assert.match(stdout, /and a window of Google\nChrome when none is open/);
-    assert.doesNotMatch(stdout, /Edge|Windows|WSL/);
+    for (const [args, code] of [
+      [['--help'], 0],
+      [['--bogus'], 2],
+      [['--stop', '--restart'], 2],
+      [['--print-url', '--new-window'], 2],
+    ] as const) {
+      const r = await h.run([...args], MAC);
+      assert.equal(r.code, code);
+      assert.match(r.stdout + r.stderr, /and a window of Google\nChrome when none is open/);
+      assert.doesNotMatch(r.stdout + r.stderr, /Edge|Windows|WSL/);
+    }
   });
 });
 
