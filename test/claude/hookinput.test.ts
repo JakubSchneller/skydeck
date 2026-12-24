@@ -931,7 +931,7 @@ describe('a file the hook wrote on a Mac', () => {
   });
 
   test('a text in another form gives no start and no error', () => {
-    assert.equal(read(text('čt lis  5 09:12:33 2026')).procStart, null);
+    assert.equal(read(text('Do Nov  5 09:12:33 2026')).procStart, null);
     assert.equal(read(text('')).procStart, null);
   });
 

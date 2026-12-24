@@ -186,7 +186,7 @@ test('procStartFromLstart gives null for anything else', () => {
     'Sun Feb 29 12:00:00 2026', // no such day
     'Tue Nov 31 12:00:00 2026',
     'Thu Foo  5 09:12:33 2026',
-    'čt lis  5 09:12:33 2026',
+    'Do Nov  5 09:12:33 2026',
     'Wed Dec 31 23:59:59 1969',
   ]) {
     assert.equal(procStartFromLstart(text, 'utc'), null, text);
@@ -206,7 +206,7 @@ test('procStartFromLstart reads local time, the earlier of an hour that comes tw
            console.log(JSON.stringify(process.argv.slice(1).map((t) => procStartFromLstart(t, 'local'))));`,
           ...texts,
         ],
-        { env: { TZ: 'Europe/Prague' }, encoding: 'utf8' },
+        { env: { TZ: 'Europe/Berlin' }, encoding: 'utf8' },
       ),
     );
   assert.deepEqual(

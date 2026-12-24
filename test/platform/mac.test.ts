@@ -122,7 +122,7 @@ describe('macProc with made-up answers', () => {
     }
     const { proc } = fake({ [ALL]: { code: 1, stdout: '', stderr: '' } });
     assert.throws(() => proc.stat(4242), /cannot read the processes \(exit 1\)/);
-    const other = fake({ [ALL]: ok(' 4242 1 čt lis  5 09:12:33 2026\n') });
+    const other = fake({ [ALL]: ok(' 4242 1 Do Nov  5 09:12:33 2026\n') });
     assert.throws(() => other.proc.stat(4242), /the start of process 4242/);
   });
 
