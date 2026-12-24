@@ -14,10 +14,13 @@ import {
 import type { SpoolEvent } from '../../src/claude/hookinput.ts';
 import { procStartFromStat } from '../../src/claude/procstat.ts';
 import { realPlatform } from '../../src/platform/real.ts';
+import { onMac } from '../helpers/mac.ts';
 import { BOOT_A, S1, S2, T0, statLine } from '../helpers/platform.ts';
 import { sandbox } from '../helpers/sandbox.ts';
 import { hookInput, spoolName, spoolText } from '../helpers/spool.ts';
 import type { SpoolFields } from '../helpers/spool.ts';
+
+const READS_PROC = onMac('the test reads /proc itself');
 
 const fixtures = fileURLToPath(new URL('../fixtures/claude/', import.meta.url));
 const hook = fileURLToPath(new URL('../../bin/skydeck-hook', import.meta.url));
@@ -815,37 +818,45 @@ describe('parseSpoolFile: what the real hook writes', () => {
 
   const bootId = (): string => readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
 
-  test('a start without CLAUDE_PID: pid 0, no process start, no command', (t) => {
-    const input = `${JSON.stringify(hookInput('SessionStart', S1, { source: 'startup' }))}\n`;
-    const { name, content } = runHook(t, 'SessionStart', null, input);
-    const event = parseSpoolFile(name, content, never);
-    assert.equal(event.spoolName, name);
-    assert.equal(event.kind, 'start');
-    assert.equal(event.detail, 'startup');
-    assert.equal(event.sessionId, S1);
-    assert.equal(event.bootId, bootId());
-    assert.equal(event.pid, 0);
-    assert.equal(event.procStart, null);
-    assert.equal(event.argv, null);
-    assert.equal(event.entrypointEnv, 'cli');
-    assert.equal(event.scripted, false);
-    assert.equal(event.payload, input);
-  });
+  test(
+    'a start without CLAUDE_PID: pid 0, no process start, no command',
+    { skip: READS_PROC },
+    (t) => {
+      const input = `${JSON.stringify(hookInput('SessionStart', S1, { source: 'startup' }))}\n`;
+      const { name, content } = runHook(t, 'SessionStart', null, input);
+      const event = parseSpoolFile(name, content, never);
+      assert.equal(event.spoolName, name);
+      assert.equal(event.kind, 'start');
+      assert.equal(event.detail, 'startup');
+      assert.equal(event.sessionId, S1);
+      assert.equal(event.bootId, bootId());
+      assert.equal(event.pid, 0);
+      assert.equal(event.procStart, null);
+      assert.equal(event.argv, null);
+      assert.equal(event.entrypointEnv, 'cli');
+      assert.equal(event.scripted, false);
+      assert.equal(event.payload, input);
+    },
+  );
 
-  test('a start of a real process: its pid, field 22 of its stat and a command', (t) => {
-    const input = `${JSON.stringify(hookInput('SessionStart', S1, { source: 'resume' }))}\n`;
-    const { name, content } = runHook(t, 'SessionStart', process.pid, input);
-    const event = parseSpoolFile(name, content, never);
-    assert.equal(event.pid, process.pid);
-    assert.equal(
-      event.procStart,
-      procStartFromStat(readFileSync(`/proc/${process.pid}/stat`, 'utf8')),
-    );
-    assert.notEqual(event.procStart, null);
-    assert.ok(Array.isArray(event.argv));
-    assert.equal(event.detail, 'resume');
-    assert.equal(event.payload, input);
-  });
+  test(
+    'a start of a real process: its pid, field 22 of its stat and a command',
+    { skip: READS_PROC },
+    (t) => {
+      const input = `${JSON.stringify(hookInput('SessionStart', S1, { source: 'resume' }))}\n`;
+      const { name, content } = runHook(t, 'SessionStart', process.pid, input);
+      const event = parseSpoolFile(name, content, never);
+      assert.equal(event.pid, process.pid);
+      assert.equal(
+        event.procStart,
+        procStartFromStat(readFileSync(`/proc/${process.pid}/stat`, 'utf8')),
+      );
+      assert.notEqual(event.procStart, null);
+      assert.ok(Array.isArray(event.argv));
+      assert.equal(event.detail, 'resume');
+      assert.equal(event.payload, input);
+    },
+  );
 
   test('an end has no command and the input arrives unchanged', (t) => {
     const input = `${JSON.stringify(hookInput('SessionEnd', S1, { reason: 'logout' }))}\n`;

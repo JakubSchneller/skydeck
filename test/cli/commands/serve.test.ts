@@ -29,10 +29,13 @@ import { readServerJson } from '../../../src/window/runtime.ts';
 import type { ServerJson } from '../../../src/window/runtime.ts';
 import { procStartOf, sleep, stillRuns, until, within } from '../../helpers/keeper.ts';
 import { killKeepersIn } from '../../helpers/kill.ts';
+import { onMac } from '../../helpers/mac.ts';
 import { freshNonce } from '../../helpers/pages.ts';
 import { readRecords, waitForRecord } from '../../helpers/standin.ts';
 import { connectTestPage, serverSandbox, startDone, WAIT_MS } from '../../helpers/window.ts';
 import type { ServerSandbox } from '../../helpers/window.ts';
+
+const READS_PROC = onMac('the test reads /proc itself');
 
 const LAUNCHER = fileURLToPath(new URL('../../../bin/skydeck', import.meta.url));
 const MARKER = 'marker-7f3a9c';
@@ -255,88 +258,96 @@ describe('skydeck serve (S2 5.2)', () => {
     assert.equal(d.deck.store.getKv('window_server'), null);
   });
 
-  test("the server's soft core limit is 1 byte with the old hard limit; a keeper's program gets the soft limit back", async (t) => {
-    const { d, serve, started } = serveSandbox(t);
-    const own = coreLimits('self');
-    const server = await started(serve());
-    assert.deepEqual(coreLimits(server.json.pid), { soft: '1', hard: own.hard });
+  test(
+    "the server's soft core limit is 1 byte with the old hard limit; a keeper's program gets the soft limit back",
+    { skip: READS_PROC },
+    async (t) => {
+      const { d, serve, started } = serveSandbox(t);
+      const own = coreLimits('self');
+      const server = await started(serve());
+      assert.deepEqual(coreLimits(server.json.pid), { soft: '1', hard: own.hard });
 
-    const dir = join(d.s.home, 'fresh');
-    mkdirSync(dir);
-    const page = await connectTestPage(t, d, server.json);
-    const result = await page.act({
-      kind: 'new',
-      dir,
-      label: '',
-      group: '',
-      flags: '',
-      cols: 80,
-      rows: 24,
-    });
-    assert.equal(result.ok, true, JSON.stringify(result));
-    const start = await waitForRecord(d.record, (record) => record.ev === 'start', WAIT_MS);
-    assert.ok(start.ev === 'start');
-    assert.equal(start.coreSoft, own.soft);
-  });
-
-  test('a malformed hello, start and input carrying a marker leave it in no line of server.log', async (t) => {
-    const { d, serve, started } = serveSandbox(t);
-    const server = await started(serve({ foreground: false }));
-    const origin = `http://127.0.0.1:${server.json.port}`;
-    const secret = ensureSecret(d.deck.store, d.platform.randomBytes);
-
-    /** A connection that has the challenge; `hello` true: proven, too (start not sent). */
-    const connect = async (hello: boolean) => {
-      const ws = new WebSocket(`ws://127.0.0.1:${server.json.port}/ws`, { origin });
-      t.after(() => {
-        ws.terminate();
+      const dir = join(d.s.home, 'fresh');
+      mkdirSync(dir);
+      const page = await connectTestPage(t, d, server.json);
+      const result = await page.act({
+        kind: 'new',
+        dir,
+        label: '',
+        group: '',
+        flags: '',
+        cols: 80,
+        rows: 24,
       });
-      ws.on('error', () => {});
-      const messages: string[] = [];
-      ws.on('message', (data) => {
-        messages.push((data as Buffer).toString('utf8'));
-      });
-      const closed = new Promise<void>((resolve) => ws.once('close', () => resolve()));
-      await until(() => messages.length > 0, 'the challenge', WAIT_MS);
-      const sN = (JSON.parse(messages[0] ?? '{}') as { nonce: string }).nonce;
-      if (hello) {
-        const cN = freshNonce();
-        ws.send(
-          JSON.stringify({
-            t: 'hello',
-            protocol: 1,
-            mode: 'key',
-            nonce: cN,
-            proof: pageProof(secret, 'key', sN, cN, origin),
-          }),
-        );
-        await until(() => messages.length > 1, 'the welcome', WAIT_MS);
-      }
-      return { ws, closed };
-    };
+      assert.equal(result.ok, true, JSON.stringify(result));
+      const start = await waitForRecord(d.record, (record) => record.ev === 'start', WAIT_MS);
+      assert.ok(start.ev === 'start');
+      assert.equal(start.coreSoft, own.soft);
+    },
+  );
 
-    const one = await connect(false);
-    one.ws.send(`{"t":"hello","protocol":1,"mode":"key","nonce":"${MARKER}","proof":"${MARKER}`);
-    await within(one.closed, 'the first connection closed', WAIT_MS);
-    const two = await connect(true);
-    two.ws.send(
-      JSON.stringify({
-        t: 'start',
-        assetVersion: MARKER,
-        windowId: MARKER,
-        focused: true,
-        theme: { fg: MARKER, bg: MARKER },
-      }),
-    );
-    await within(two.closed, 'the second connection closed', WAIT_MS);
-    const page = await connectTestPage(t, d, server.json);
-    page.sendRaw(JSON.stringify({ t: 'input', term: MARKER, data: MARKER }));
-    await within(page.closed, 'the page closed', WAIT_MS);
+  test(
+    'a malformed hello, start and input carrying a marker leave it in no line of server.log',
+    { skip: onMac('port: until M2a') },
+    async (t) => {
+      const { d, serve, started } = serveSandbox(t);
+      const server = await started(serve({ foreground: false }));
+      const origin = `http://127.0.0.1:${server.json.port}`;
+      const secret = ensureSecret(d.deck.store, d.platform.randomBytes);
 
-    const log = readFileSync(join(d.s.skydeckHome, 'state', 'server.log'), 'utf8');
-    assert.ok(log.includes('hello refused'), log);
-    assert.equal(log.includes(MARKER), false, log);
-  });
+      /** A connection that has the challenge; `hello` true: proven, too (start not sent). */
+      const connect = async (hello: boolean) => {
+        const ws = new WebSocket(`ws://127.0.0.1:${server.json.port}/ws`, { origin });
+        t.after(() => {
+          ws.terminate();
+        });
+        ws.on('error', () => {});
+        const messages: string[] = [];
+        ws.on('message', (data) => {
+          messages.push((data as Buffer).toString('utf8'));
+        });
+        const closed = new Promise<void>((resolve) => ws.once('close', () => resolve()));
+        await until(() => messages.length > 0, 'the challenge', WAIT_MS);
+        const sN = (JSON.parse(messages[0] ?? '{}') as { nonce: string }).nonce;
+        if (hello) {
+          const cN = freshNonce();
+          ws.send(
+            JSON.stringify({
+              t: 'hello',
+              protocol: 1,
+              mode: 'key',
+              nonce: cN,
+              proof: pageProof(secret, 'key', sN, cN, origin),
+            }),
+          );
+          await until(() => messages.length > 1, 'the welcome', WAIT_MS);
+        }
+        return { ws, closed };
+      };
+
+      const one = await connect(false);
+      one.ws.send(`{"t":"hello","protocol":1,"mode":"key","nonce":"${MARKER}","proof":"${MARKER}`);
+      await within(one.closed, 'the first connection closed', WAIT_MS);
+      const two = await connect(true);
+      two.ws.send(
+        JSON.stringify({
+          t: 'start',
+          assetVersion: MARKER,
+          windowId: MARKER,
+          focused: true,
+          theme: { fg: MARKER, bg: MARKER },
+        }),
+      );
+      await within(two.closed, 'the second connection closed', WAIT_MS);
+      const page = await connectTestPage(t, d, server.json);
+      page.sendRaw(JSON.stringify({ t: 'input', term: MARKER, data: MARKER }));
+      await within(page.closed, 'the page closed', WAIT_MS);
+
+      const log = readFileSync(join(d.s.skydeckHome, 'state', 'server.log'), 'utf8');
+      assert.ok(log.includes('hello refused'), log);
+      assert.equal(log.includes(MARKER), false, log);
+    },
+  );
 
   test('SIGTERM: every page gets bye, then exit 0 after S2 5.5', async (t) => {
     const { d, serve, started } = serveSandbox(t);

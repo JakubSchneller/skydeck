@@ -28,9 +28,11 @@ import {
 import { parseSpoolFile } from '../../src/claude/hookinput.ts';
 import { procStartFromStat } from '../../src/claude/procstat.ts';
 import { realPlatform } from '../../src/platform/real.ts';
-import { needsMac } from '../helpers/mac.ts';
+import { needsMac, onMac } from '../helpers/mac.ts';
 import { sandbox } from '../helpers/sandbox.ts';
 import type { Sandbox } from '../helpers/sandbox.ts';
+
+const READS_PROC = onMac('the test reads /proc itself');
 
 const hook = fileURLToPath(new URL('../../bin/skydeck-hook', import.meta.url));
 
@@ -216,44 +218,48 @@ function split(content: string): { head: string[]; body: string } {
 }
 
 describe('hook: the spool file', () => {
-  test('SessionStart writes every key, then -- and the input unchanged', async (t) => {
-    const s = hookSandbox(t);
-    const pid = await startProcess(t);
-    const spool = join(s.skydeckHome, 'state', 'spool');
+  test(
+    'SessionStart writes every key, then -- and the input unchanged',
+    { skip: READS_PROC },
+    async (t) => {
+      const s = hookSandbox(t);
+      const pid = await startProcess(t);
+      const spool = join(s.skydeckHome, 'state', 'spool');
 
-    const before = uptimeCs();
-    const ran = run(s, 'SessionStart', { CLAUDE_PID: String(pid) });
-    const after = uptimeCs();
+      const before = uptimeCs();
+      const ran = run(s, 'SessionStart', { CLAUDE_PID: String(pid) });
+      const after = uptimeCs();
 
-    assertSilent(ran);
-    const [name, content] = onlySpoolFile(spool);
-    const { head, body } = split(content);
-    assertUptime(head[3], before, after);
-    const timeLine = head[2] ?? '';
-    assert.match(timeLine, /^time_ns=[0-9]{19}$/);
-    const timeNs = timeLine.slice('time_ns='.length);
-    assert.ok(
-      BigInt(timeNs) - nowNs() < 5_000_000_000n && nowNs() - BigInt(timeNs) < 5_000_000_000n,
-    );
-    assert.ok(name.startsWith(`${timeNs}-${pid}-`), name);
-    assert.match(name, new RegExp(`^[0-9]{19}-${pid}-[0-9]+\\.ev$`));
-    assert.deepEqual(head, [
-      'v=1',
-      'event=SessionStart',
-      `time_ns=${timeNs}`,
-      head[3],
-      `claude_pid=${pid}`,
-      `session_env=${S1}`,
-      'entrypoint_env=cli',
-      `boot_id=${bootId()}`,
-      `stat=${readStat(pid)}`,
-      `pwd=${s.root}`,
-      `argv_b64=${SLEEP_ARGV_B64}`,
-    ]);
-    assert.equal(body, INPUT);
-  });
+      assertSilent(ran);
+      const [name, content] = onlySpoolFile(spool);
+      const { head, body } = split(content);
+      assertUptime(head[3], before, after);
+      const timeLine = head[2] ?? '';
+      assert.match(timeLine, /^time_ns=[0-9]{19}$/);
+      const timeNs = timeLine.slice('time_ns='.length);
+      assert.ok(
+        BigInt(timeNs) - nowNs() < 5_000_000_000n && nowNs() - BigInt(timeNs) < 5_000_000_000n,
+      );
+      assert.ok(name.startsWith(`${timeNs}-${pid}-`), name);
+      assert.match(name, new RegExp(`^[0-9]{19}-${pid}-[0-9]+\\.ev$`));
+      assert.deepEqual(head, [
+        'v=1',
+        'event=SessionStart',
+        `time_ns=${timeNs}`,
+        head[3],
+        `claude_pid=${pid}`,
+        `session_env=${S1}`,
+        'entrypoint_env=cli',
+        `boot_id=${bootId()}`,
+        `stat=${readStat(pid)}`,
+        `pwd=${s.root}`,
+        `argv_b64=${SLEEP_ARGV_B64}`,
+      ]);
+      assert.equal(body, INPUT);
+    },
+  );
 
-  test('SessionEnd has the same keys except argv_b64', async (t) => {
+  test('SessionEnd has the same keys except argv_b64', { skip: READS_PROC }, async (t) => {
     const s = hookSandbox(t);
     const pid = await startProcess(t);
 
@@ -718,7 +724,7 @@ describe('hook: where the state directory is', () => {
 });
 
 describe('hook: concurrency and the programs it uses', () => {
-  test('ten hooks at once write ten distinct files', async (t) => {
+  test('ten hooks at once write ten distinct files', { skip: READS_PROC }, async (t) => {
     const s = hookSandbox(t);
     const pid = await startProcess(t);
     const exits: Promise<unknown>[] = [];
@@ -816,7 +822,7 @@ describe('hook: the uptime beside the time (#207, design 5.2)', () => {
   for (const shell of SHELLS) {
     test(
       `${shell.name}: the line is /proc/uptime's first field, written after time_ns`,
-      { skip: shell.skip },
+      { skip: READS_PROC || shell.skip },
       (t) => {
         const s = hookSandbox(t);
         const before = uptimeCs();
@@ -1068,25 +1074,29 @@ describe('hook: the one line of context (#236, design 5.1)', () => {
     assertStartSpoolFile(s);
   });
 
-  test('a stdout that is full (/dev/full): exit 0, nothing on stderr, the spool file written', (t) => {
-    const s = hookSandbox(t);
-    const full = openSync('/dev/full', 'w');
-    try {
-      const result = spawnSync(hook, ['SessionStart'], {
-        input: INPUT,
-        stdio: ['pipe', full, 'pipe'],
-        env: s.env({ CLAUDE_CODE_SESSION_ID: S1, CLAUDE_CODE_ENTRYPOINT: 'cli', ...SPEAK }),
-        cwd: s.root,
-        encoding: 'utf8',
-      });
+  test(
+    'a stdout that is full (/dev/full): exit 0, nothing on stderr, the spool file written',
+    { skip: onMac('a Mac has no /dev/full') },
+    (t) => {
+      const s = hookSandbox(t);
+      const full = openSync('/dev/full', 'w');
+      try {
+        const result = spawnSync(hook, ['SessionStart'], {
+          input: INPUT,
+          stdio: ['pipe', full, 'pipe'],
+          env: s.env({ CLAUDE_CODE_SESSION_ID: S1, CLAUDE_CODE_ENTRYPOINT: 'cli', ...SPEAK }),
+          cwd: s.root,
+          encoding: 'utf8',
+        });
 
-      assert.equal(result.error, undefined);
-      assert.deepEqual([result.status, result.signal, result.stderr], [0, null, '']);
-    } finally {
-      closeSync(full);
-    }
-    assertStartSpoolFile(s);
-  });
+        assert.equal(result.error, undefined);
+        assert.deepEqual([result.status, result.signal, result.stderr], [0, null, '']);
+      } finally {
+        closeSync(full);
+      }
+      assertStartSpoolFile(s);
+    },
+  );
 
   test('a reader that went away (a broken pipe): exit 0, no signal, nothing on stderr', async (t) => {
     const s = hookSandbox(t);
