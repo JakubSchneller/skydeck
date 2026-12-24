@@ -58,7 +58,7 @@ and every session started in it — also by `resume --window`, `new --window` an
 - **Node.js 24.12 or newer.** Check with `node --version`. If there is none, or the default `node` is
   older, see "On a fresh WSL" below, and "Install", step 2, for a newer one beside an older default.
   skydeck has no runtime dependencies.
-- **Claude Code, installed on this side (inside WSL) and started at least once**, so that
+- **Claude Code, installed on this side (on Windows: inside WSL) and started at least once**, so that
   `~/.claude` exists. skydeck relies on the file formats of Claude Code 2.1.3xx (design section 14).
 - **`git`** to clone the repository.
 - **`gh`, the GitHub command line, logged in** (`gh auth login`; check with `gh auth status`), only
@@ -2644,6 +2644,7 @@ broken installation.
 | hook entries | `SessionStart` or `SessionEnd` has no entry in the settings file that is exactly what install writes, or wrote before, for `<dataDir>/skydeck-hook`. Run `skydeck install`. An entry of the older form (the `SessionStart` command ending in `>/dev/null 2>&1 \|\| true`) is no problem, but one `info` line says so: `info     the SessionStart hook entry in <file> is of an older form: a session in a window terminal is not told about skydeck doctor; run skydeck install to replace it` (it shows whatever `window.sessionHint` says; see "What a session in the window is told"). |
 | the hook link | `<dataDir>/skydeck-hook` does not resolve to a file. Run `bin/skydeck install` from the checkout. |
 | Node.js | The Node.js that runs `doctor` is older than 24.12. |
+| Apple's developer tools (a Mac only) | They are not installed, so skydeck starts neither `git` nor `python3`. Run `xcode-select --install`. There is no line while they are there. |
 | database | The database does not exist (run `skydeck install`), cannot be opened, or is not writable. |
 | spool, last event | `info`: how many hook events wait to be read, and how long ago the last one came. A problem only above 1000 waiting files. `no events yet` is normal until the first session starts after the install. |
 | `spool/bad` | Hook files that could not be read are kept there for seven days, then removed. The line gives their count and age. |

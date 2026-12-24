@@ -322,7 +322,7 @@ export type Env = Readonly<Record<string, string | undefined>>;
 
 /** Everything the outside world provides. Tests build one with test/helpers/platform.ts. */
 export interface Platform {
-  /** Which system this is; absent means Linux. The one place that asks the process is realPlatform. */
+  /** Which system this is; absent means Linux. Only realPlatform asks the process. */
   system?: 'linux' | 'mac';
   /**
    * On a Mac: whether Apple's developer tools are installed, whose git and python3 skydeck uses.

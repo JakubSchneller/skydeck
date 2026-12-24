@@ -44,7 +44,7 @@ window in Chrome, then restore after a restart. On Linux and WSL nothing changes
   and the macOS job you add at the end of M1.
 
 Read first, in this order: `AGENTS.md` part 2 (the rules of the code; neither of its other parts
-applies to this work: part 1, with its "Darwin: STOP", is about installing skydeck, and part 3 tells
+applies to this work: part 1 is about installing skydeck, and part 3 tells
 an agent to run `skydeck doctor` for a user, which part 3 of this plan forbids you outside a test);
 `docs/design.md` sections 2 (principles), 5 (recording: the hook, the spool file, ingest, reconcile,
 the liveness rule) and 14 (Claude Code behaviour); the sections of `docs/design-step-2.md` each

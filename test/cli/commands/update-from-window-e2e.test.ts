@@ -273,7 +273,7 @@ const short = (id: string): string => id.slice(0, 7);
 describe('Update now end to end: a real server, the real launcher, a real fast-forward', () => {
   test(
     'applied: the old server ends, the copy is at the pushed commit, a new server of another build runs with the same environment and core limit, the page that comes back gets `updated to <version>`, the log ends with it, no Edge, a terminal keeps running',
-    { skip: onMac('port: until M2a') },
+    { skip: onMac('the test reads /proc itself') },
     async (t) => {
       const h = harness(t);
       const opened = await runSkydeck(h.platform, ['window', '--print-url']);
@@ -410,7 +410,7 @@ describe('Update now end to end: a real server, the real launcher, a real fast-f
 
   test(
     'an untracked file where the new commit puts one: the merge is refused, a server of the same build comes back, the page gets the reason, HEAD unmoved',
-    { skip: onMac('port: until M2a') },
+    { skip: onMac('the test reads /proc itself') },
     async (t) => {
       const h = harness(t);
       const opened = await runSkydeck(h.platform, ['window', '--print-url']);

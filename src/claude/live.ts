@@ -8,7 +8,7 @@ import type { Files, Ns, Proc } from '../platform/types.ts';
 import { isSessionId } from './launch.ts';
 import { procStartFromLstart, procStartFromStat } from './procstat.ts';
 
-/** A process as recorded: the boot it ran in, its pid, and its start (field 22 of its stat line). */
+/** A process as recorded: the boot it ran in, its pid and its start (field 22 of its stat line). */
 export interface ProcessKey {
   bootId: string;
   pid: number;

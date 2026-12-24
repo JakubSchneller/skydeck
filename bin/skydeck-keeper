@@ -235,8 +235,8 @@ def read_spec():
 
 
 def ask(*argv):
-    """What a program prints, in English and UTC; OSError when it fails or takes 4 s (the server
-    waits 5 for a keeper)."""
+    """What a program prints, in English and UTC; OSError when it fails or takes 2 s (the server
+    waits 5 for a keeper, which asks twice)."""
     import subprocess  # only a Mac needs it
 
     # The system's folders last: the PATH of the server that started this may lack /usr/sbin.
@@ -247,7 +247,7 @@ def ask(*argv):
     }
     try:
         done = subprocess.run(
-            argv, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=4
+            argv, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=2
         )
     except subprocess.SubprocessError:
         raise OSError(argv[0])

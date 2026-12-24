@@ -28,7 +28,7 @@ import { Worker } from 'node:worker_threads';
 
 import { realPlatform } from '../../src/platform/real.ts';
 import type { Detached, Platform, RunResult } from '../../src/platform/types.ts';
-import { onMac } from '../helpers/mac.ts';
+import { needsMac, onMac, psField } from '../helpers/mac.ts';
 import { sandbox } from '../helpers/sandbox.ts';
 import type { Sandbox } from '../helpers/sandbox.ts';
 
@@ -1829,6 +1829,30 @@ describe('real processes: startDetached', () => {
       assert.equal(platform.processes.signal(child.pid, 'SIGTERM'), true);
       assert.deepEqual(await child.exited, { code: null, signal: 'SIGTERM' });
       assert.ok(await until(() => platform.proc.stat(child.pid) === null), 'reaped');
+    },
+  );
+
+  test(
+    'on a Mac: a child of startDetached, and one of the runner with newSession, leads its own group',
+    { skip: needsMac() },
+    async (t) => {
+      const s = sandbox(t);
+      s.link('sleep', 'sh', 'ps');
+      const platform = realPlatform();
+      const options = { cwd: s.root, env: s.env() };
+      const child = await platform.processes.startDetached('sleep', ['30'], options);
+      endAfter(t, platform, child);
+      assert.equal(psField(child.pid, 'pgid'), String(child.pid));
+
+      const group = ['-c', 'echo $$; ps -o pgid= -p $$'];
+      const asked = { ...options, timeoutMs: 10_000 };
+      const own = await platform.runner.run('sh', group, { ...asked, newSession: true });
+      const shared = await platform.runner.run('sh', group, asked);
+      const numbers = (r: RunResult): string[] => r.stdout.trim().split(/\s+/);
+      const [pid, pgid] = numbers(own);
+      assert.match(pid ?? '', /^\d+$/);
+      assert.equal(pgid, pid);
+      assert.notEqual(numbers(shared)[1], numbers(shared)[0], 'without it: the group of the test');
     },
   );
 

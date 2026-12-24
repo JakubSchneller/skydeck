@@ -10,6 +10,7 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  rmSync,
   readdirSync,
   statSync,
   unlinkSync,
@@ -1247,19 +1248,24 @@ describe('hook: a Mac, which has no /proc', () => {
     });
   });
 
-  test('for real: the start and the boot id skydeck reads itself', { skip: needsMac() }, (t) => {
-    const { proc } = realPlatform();
-    for (const event of ['SessionStart', 'SessionEnd']) {
-      const s = hookSandbox(t);
-      assertSilent(run(s, event, { CLAUDE_PID: String(process.pid) }));
-      const [name, content] = onlySpoolFile(join(s.skydeckHome, 'state', 'spool'));
-      assert.ok(split(content).head.includes('uptime='));
-      const spooled = parseSpoolFile(name, content, () => false);
-      assert.equal(spooled.bootId, proc.bootId());
-      assert.equal(spooled.procStart, procStartFromStat(proc.stat(process.pid) ?? ''));
-      assert.notEqual(spooled.procStart, null);
-      const behind = nowNs() - spooled.timeNs;
-      assert.ok(behind > -5_000_000_000n && behind < 5_000_000_000n);
-    }
-  });
+  test(
+    'for real: the start and the boot id skydeck reads itself, on a PATH without their folders',
+    { skip: needsMac() },
+    (t) => {
+      const { proc } = realPlatform();
+      for (const event of ['SessionStart', 'SessionEnd']) {
+        const s = hookSandbox(t);
+        for (const name of ['ps', 'sysctl']) rmSync(join(s.bin, name));
+        assertSilent(run(s, event, { CLAUDE_PID: String(process.pid) }));
+        const [name, content] = onlySpoolFile(join(s.skydeckHome, 'state', 'spool'));
+        assert.ok(split(content).head.includes('uptime='));
+        const spooled = parseSpoolFile(name, content, () => false);
+        assert.equal(spooled.bootId, proc.bootId());
+        assert.equal(spooled.procStart, procStartFromStat(proc.stat(process.pid) ?? ''));
+        assert.notEqual(spooled.procStart, null);
+        const behind = nowNs() - spooled.timeNs;
+        assert.ok(behind > -5_000_000_000n && behind < 5_000_000_000n);
+      }
+    },
+  );
 });

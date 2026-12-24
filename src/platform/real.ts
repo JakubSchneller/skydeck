@@ -607,9 +607,9 @@ const DEVELOPER_TOOLS = {
 };
 
 /**
- * Whether Apple's developer tools are installed: `xcode-select -p` prints their folder, and it holds
- * a git (it installs nothing and opens nothing). Asked when called; only a yes is kept, so that a
- * running server sees tools installed since.
+ * Whether Apple's developer tools are installed: `xcode-select -p` prints their folder, and it
+ * holds a git (it installs nothing and opens nothing). Asked when called; only a yes is kept, so
+ * that a running server sees tools installed since.
  */
 function developerToolsThere(xcodeSelect: string): () => boolean {
   let there = false;
@@ -629,9 +629,9 @@ function developerToolsThere(xcodeSelect: string): () => boolean {
 }
 
 /**
- * On a Mac without Apple's developer tools `/usr/bin/git` and `/usr/bin/python3` are stubs that open
- * an install window on the user's screen: whether `program`, the file a start resolved to, is one
- * that must not be started. `toolsThere` is asked only for those two.
+ * On a Mac without Apple's developer tools `/usr/bin/git` and `/usr/bin/python3` are stubs that
+ * open an install window on the user's screen: whether `program`, the file a start resolved to, is
+ * one that must not be started. `toolsThere` is asked only for those two.
  */
 export function isUnusableStub(
   program: string,

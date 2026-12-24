@@ -3,7 +3,7 @@
 // one-time offer to mark old sessions as done (7.1, D20). Running it again changes nothing. It
 // writes nothing for the window (S2 16.1): it only says so when python3 3.9 or newer, which the
 // window's keepers need, is not found. Last, it offers to turn off Claude Code's ← shortcut
-// (follow-up F11, S2 7.9). On a system without a boot id (macOS, for now) it does none of this: it
+// (follow-up F11, S2 7.9). On a system without a boot id it does none of this: it
 // says that skydeck cannot work there and stops (follow-up F23).
 //
 // The settings file is the one place where skydeck changes Claude Code's configuration on its own

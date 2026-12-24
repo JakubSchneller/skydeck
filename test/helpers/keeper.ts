@@ -89,7 +89,7 @@ export function isRecord(frame: Frame): boolean {
   return frame.type === 'D' || frame.type === 'R';
 }
 
-/** Field 22 of /proc/<pid>/stat (a Mac: ps's start), or null when there is no such process (or no number). */
+/** Field 22 of /proc/<pid>/stat (a Mac: ps's start); null without such a process or a number. */
 export function procStartOf(pid: number): number | null {
   if (IS_MAC) {
     return macProcStart(pid);

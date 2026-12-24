@@ -80,8 +80,8 @@ readlink /proc/$$/cwd > "$run.cwd"
 
 /**
  * On a Mac: the environment through env (it holds what sh itself sets too), the folder, and a stat
- * line of the fields `starts` reads (a session's leader leads its process group); what the input and
- * stderr are stays empty.
+ * line of the fields `starts` reads (a session's leader leads its process group); what the input
+ * and stderr are stays empty.
  */
 const RECORD_ON_MAC = `/usr/bin/env -0 > "$run.env"
 printf '%s (sh) ? 0 0 %s\\n' $$ "$(/bin/ps -o pgid= -p $$ | tr -d ' ')" > "$run.stat"

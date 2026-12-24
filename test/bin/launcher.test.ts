@@ -421,9 +421,11 @@ function launchReported(
   };
 }
 
+const READS_PROC = onMac('the stand-in for node reads its limits from /proc');
+
 /** The hard core limit of this test process: a number of bytes, or `unlimited`. */
 function ownCoreHardLimit(): string {
-  if (onMac('there is no /proc to read it from when this file loads') !== false) return '0';
+  if (READS_PROC !== false) return 'not read'; // this file must load; each case that asks skips
   const line = readFileSync('/proc/self/limits', 'utf8')
     .split('\n')
     .find((l) => l.startsWith('Max core file size'));
@@ -502,7 +504,7 @@ const LIMIT_NOT_SET =
 describe('bin/skydeck serve: the core limit (S2 2)', () => {
   test(
     'with python3: node sees the soft limit it had in SKYDECK_CORE_SOFT, runs with a soft limit of 1 byte and the same hard limit',
-    { skip: needsHardAboveZero },
+    { skip: READS_PROC || needsHardAboveZero },
     (t) => {
       const s = serveSandbox(t, true);
 
@@ -519,7 +521,7 @@ describe('bin/skydeck serve: the core limit (S2 2)', () => {
 
   test(
     'a soft and a hard limit that are numbers: the soft one in bytes, the hard one kept',
-    { skip: needsUnlimitedHard },
+    { skip: READS_PROC || needsUnlimitedHard },
     (t) => {
       const s = serveSandbox(t, true);
 
@@ -534,20 +536,24 @@ describe('bin/skydeck serve: the core limit (S2 2)', () => {
     },
   );
 
-  test('an unlimited soft limit is recorded as unlimited', { skip: needsUnlimitedHard }, (t) => {
-    const s = serveSandbox(t, true);
+  test(
+    'an unlimited soft limit is recorded as unlimited',
+    { skip: READS_PROC || needsUnlimitedHard },
+    (t) => {
+      const s = serveSandbox(t, true);
 
-    const r = launchReported('ulimit -S -c unlimited', ['serve'], s.env());
+      const r = launchReported('ulimit -S -c unlimited', ['serve'], s.env());
 
-    assert.equal(r.status, 0, r.stderr);
-    assert.equal(r.field('core-soft'), 'unlimited');
-    assert.equal(r.field('limit-soft'), '1');
-    assert.equal(r.field('limit-hard'), 'unlimited');
-  });
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(r.field('core-soft'), 'unlimited');
+      assert.equal(r.field('limit-soft'), '1');
+      assert.equal(r.field('limit-hard'), 'unlimited');
+    },
+  );
 
   test(
     'a SKYDECK_CORE_SOFT the caller had is replaced by the limit found',
-    { skip: needsHardAboveZero },
+    { skip: READS_PROC || needsHardAboveZero },
     (t) => {
       const s = serveSandbox(t, true);
 
@@ -559,7 +565,7 @@ describe('bin/skydeck serve: the core limit (S2 2)', () => {
 
   test(
     'hard limit 0: node still runs, without SKYDECK_CORE_SOFT, and server.log gains one line',
-    { skip: onMac("the core limit through python3 is Linux's") },
+    { skip: READS_PROC },
     (t) => {
       const s = serveSandbox(t, true);
       const log = serverLogWithOneLine(join(s.skydeckHome, 'state'));
@@ -585,7 +591,7 @@ describe('bin/skydeck serve: the core limit (S2 2)', () => {
 
   test(
     'hard limit 0 and no state directory yet: the line goes to stderr, nothing is created',
-    { skip: onMac("the core limit through python3 is Linux's") },
+    { skip: READS_PROC },
     (t) => {
       const s = serveSandbox(t, true);
 
@@ -600,7 +606,7 @@ describe('bin/skydeck serve: the core limit (S2 2)', () => {
 
   test(
     'the state directory is found as the launcher finds the data directory (D26)',
-    { skip: onMac("the core limit through python3 is Linux's") },
+    { skip: READS_PROC },
     (t) => {
       const s = serveSandbox(t, true);
       const xdgState = join(s.root, 'xdg-state');
@@ -639,7 +645,7 @@ describe('bin/skydeck serve: the core limit (S2 2)', () => {
 
   test(
     'without python3: server.log gains one line saying the dumps are not prevented',
-    { skip: onMac("the core limit through python3 is Linux's") },
+    { skip: READS_PROC },
     (t) => {
       const s = serveSandbox(t, false);
       const log = serverLogWithOneLine(join(s.skydeckHome, 'state'));
@@ -657,7 +663,7 @@ describe('bin/skydeck serve: the core limit (S2 2)', () => {
 
   test(
     'without python3 and no state directory: the line goes to stderr, nothing is created',
-    { skip: onMac("the core limit through python3 is Linux's") },
+    { skip: READS_PROC },
     (t) => {
       const s = serveSandbox(t, false);
 
@@ -671,7 +677,7 @@ describe('bin/skydeck serve: the core limit (S2 2)', () => {
 
   test(
     'without python3, no state directory and stderr a pipe nobody reads: node still runs',
-    { skip: onMac("the core limit through python3 is Linux's") },
+    { skip: READS_PROC },
     (t) => {
       const s = serveSandbox(t, false);
 
@@ -703,7 +709,7 @@ describe('bin/skydeck serve: the core limit (S2 2)', () => {
 
   test(
     'with python3: a node that cannot be executed is one line on stderr and exit 127, as without',
-    { skip: onMac("the core limit through python3 is Linux's") },
+    { skip: READS_PROC },
     (t) => {
       const s = serveSandbox(t, true);
       // Where the limit cannot be set (a hard limit of 0), its line goes to server.log, not stderr.
@@ -732,7 +738,7 @@ describe('bin/skydeck serve: the core limit (S2 2)', () => {
 
   test(
     'with python3: hard limit 0, no state directory and stderr a pipe nobody reads: node still runs',
-    { skip: onMac("the core limit through python3 is Linux's") },
+    { skip: READS_PROC },
     (t) => {
       const s = serveSandbox(t, true);
       const setup = `ulimit -S -c 0 && ulimit -H -c 0\n${stderrToAPipeNobodyReads(s)}`;
@@ -746,7 +752,7 @@ describe('bin/skydeck serve: the core limit (S2 2)', () => {
 
   test(
     'with python3: a node that cannot be executed, with stderr a pipe nobody reads, still exits 127',
-    { skip: onMac("the core limit through python3 is Linux's") },
+    { skip: READS_PROC },
     (t) => {
       const s = serveSandbox(t, true);
       const broken = join(s.root, 'broken-node');
@@ -784,7 +790,7 @@ describe('bin/skydeck serve: the core limit (S2 2)', () => {
 
   test(
     'with python3: node gets the environment any command gets, plus SKYDECK_CORE_SOFT only',
-    { skip: needsHardAboveZero },
+    { skip: READS_PROC || needsHardAboveZero },
     (t) => {
       const s = serveSandbox(t, true);
       // No LANG or LC_*: python3 would set LC_CTYPE=C.UTF-8 in its own environment (PEP 538).
@@ -830,7 +836,7 @@ describe('bin/skydeck serve: the core limit (S2 2)', () => {
       ['the caller ignores SIGPIPE, SIGXFSZ and SIGUSR1', "trap '' PIPE XFSZ USR1"],
     ];
     for (const [name, setup] of callers) {
-      test(name, { skip: onMac("the core limit through python3 is Linux's") }, (t) => {
+      test(name, { skip: READS_PROC }, (t) => {
         const withPython = serveSandbox(t, true);
         const without = serveSandbox(t, false);
 

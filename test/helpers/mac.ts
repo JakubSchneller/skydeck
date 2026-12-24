@@ -19,7 +19,7 @@ export function needsMac(): string | false {
   return IS_MAC ? false : 'needs a Mac';
 }
 
-/** What `/bin/ps -o <field>=` prints for `pid` in English and UTC, trimmed; null without a process. */
+/** What `/bin/ps -o <field>=` prints for `pid` in English and UTC, trimmed; null: no process. */
 export function psField(pid: number, field: string): string | null {
   const asked = spawnSync('/bin/ps', ['-o', `${field}=`, '-p', String(pid)], {
     encoding: 'utf8',

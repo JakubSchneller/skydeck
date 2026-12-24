@@ -116,6 +116,7 @@ main() {
   boot_id=
   lstart=
   if [ -n "$mac" ]; then
+    PATH=$PATH:/bin:/usr/sbin # a PATH the user set may lack sysctl's folder
     if [ -n "$pid" ]; then
       lstart=$(LC_ALL=C TZ=UTC ps -o lstart= -p "$pid") || lstart=
     fi

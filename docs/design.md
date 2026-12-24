@@ -1299,9 +1299,9 @@ could not be resumed; see above`).
 
 On a Mac without Apple's developer tools `/usr/bin/git` and `/usr/bin/python3` are stubs that open
 an install window. The platform layer starts neither there: a start that leads to one of them fails
-as for a program that is not there, so every caller's words for a missing git or python3 apply. Whether
-the tools are there is asked (`xcode-select -p`, and a git in the folder it prints) only when one of
-the two is about to be started; only a yes is kept.
+as for a program that is not there, so every caller's words for a missing git or python3 apply.
+Whether the tools are there is asked (`xcode-select -p`, and a git in the folder it prints) only
+when one of the two is about to be started; only a yes is kept.
 
 `docs/install.md` is the guide for setting skydeck up on another machine.
 
