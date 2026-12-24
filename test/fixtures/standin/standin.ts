@@ -368,9 +368,10 @@ let received = false;
 /**
  * Typed before the stand-in put its terminal in raw mode, Enter comes as "\n". A Mac starts it
  * slowly enough under load for a test to type that early; there the first input gets its "\r" back.
+ * A lone "\n" is a key of its own (Shift+Enter), never a line typed early.
  */
 function asTyped(chunk: Buffer): Buffer {
-  if (IS_MAC && !received && chunk.at(-1) === 0x0a) {
+  if (IS_MAC && !received && chunk.length > 1 && chunk.at(-1) === 0x0a) {
     return Buffer.concat([chunk.subarray(0, -1), Buffer.from('\r')]);
   }
   return chunk;

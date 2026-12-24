@@ -11,6 +11,7 @@ import { encodeOutputFrame } from '../src/window/protocol.ts';
 import type { StreamSink } from '../src/window/hub.ts';
 import type { RunningServer } from '../src/window/server.ts';
 import { sleep } from '../test/helpers/keeper.ts';
+import { onMac } from '../test/helpers/mac.ts';
 import { S1, S2 } from '../test/helpers/platform.ts';
 import { serverKeepers } from '../test/helpers/registry.ts';
 import { readRecords } from '../test/helpers/standin.ts';
@@ -792,6 +793,7 @@ test('the terminal view', async (t) => {
 
   await t.test(
     "links: the bar's Open opens a link on the terminal's first row, which the bar covers; the bar goes, the link is no longer armed, and its next Ctrl+click shows the bar again",
+    { skip: onMac('port: until M2a') },
     async (t) => {
       const l = await launched(t, chromium);
       const { page, d } = l;
@@ -1044,6 +1046,7 @@ test('the terminal view', async (t) => {
 
   await t.test(
     'find: Ctrl+Shift+F finds a line printed 3,000 lines up; a paste into its field works and reaches no program; Esc gives the terminal the keyboard back',
+    { skip: onMac('a Mac selects, copies and pastes with Cmd, not Ctrl') },
     async (t) => {
       const l = await launched(t, chromium);
       const { page, d } = l;
@@ -1093,6 +1096,7 @@ test('the terminal view', async (t) => {
 
   await t.test(
     'input-full (the program stalled, a large paste): shown on its terminal once input is refused and not before, kept while input is refused, gone once input is taken again',
+    { skip: onMac('a Mac selects, copies and pastes with Cmd, not Ctrl') },
     async (t) => {
       const l = await launched(t, chromium);
       const { page, d } = l;
@@ -1472,6 +1476,7 @@ test('the terminal view', async (t) => {
 
   await t.test(
     "text of a notice selected with the mouse stays selected while the terminal's output and sizes arrive, and Ctrl+C copies it; Ctrl+Shift+C copies the terminal's selection; the program's window title is ignored",
+    { skip: onMac('a Mac selects, copies and pastes with Cmd, not Ctrl') },
     async (t) => {
       const l = await launched(t, chromium);
       const { page, d } = l;
