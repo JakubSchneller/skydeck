@@ -855,7 +855,7 @@ test('the terminal view', async (t) => {
 
   await t.test(
     "links: the bar's Open opens a link on the terminal's first row, which the bar covers; the bar goes, the link is no longer armed, and its next Ctrl+click shows the bar again",
-    { skip: onMac('port: until M2a') },
+    { skip: onMac('a Ctrl+click is a right click on a Mac') },
     async (t) => {
       const l = await launched(t, chromium);
       const { page, d } = l;

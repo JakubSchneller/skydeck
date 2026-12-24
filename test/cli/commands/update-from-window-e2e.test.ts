@@ -34,7 +34,7 @@ import type { GitCheckout } from '../../helpers/git-checkout.ts';
 import { run as runSkydeck } from '../../helpers/install.ts';
 import { procStartOf, sleep, stillRuns, until } from '../../helpers/keeper.ts';
 import { killKeepersIn } from '../../helpers/kill.ts';
-import { onMac } from '../../helpers/mac.ts';
+import { needsMac, onMac } from '../../helpers/mac.ts';
 import { readRecords } from '../../helpers/standin.ts';
 import { updateSeam } from '../../helpers/update.ts';
 import { serverSandbox, untilStartDone, WAIT_MS } from '../../helpers/window.ts';
@@ -405,6 +405,65 @@ describe('Update now end to end: a real server, the real launcher, a real fast-f
           WAIT_MS,
         );
       }
+    },
+  );
+
+  test(
+    'on a Mac: the old server ends, the copy is at the pushed commit, a new server of another build comes back, the page gets the result, no browser, the terminal keeps running',
+    { skip: needsMac() },
+    async (t) => {
+      const h = harness(t);
+      const opened = await runSkydeck(h.platform, ['window', '--print-url']);
+      assert.equal(opened.code, 0, opened.stderr);
+      const before = await h.running();
+      const ends: { pid: number; start: number }[] = [];
+      const endedByTest = (pid: number): void => {
+        const start = procStartOf(pid);
+        if (start !== null) ends.push({ pid, start });
+      };
+      endedByTest(before.pid);
+      t.after(() => {
+        for (const { pid, start } of ends) if (stillRuns(pid, start)) process.kill(pid, 'SIGKILL');
+      });
+      const win = await openWindow(t, h, before.port);
+      const started = await win.act({
+        kind: 'new',
+        dir: h.project,
+        label: 'kept',
+        group: '',
+        flags: '',
+        cols: 80,
+        rows: 24,
+      });
+      assert.equal(started.ok, true, JSON.stringify(started));
+      const starts = () => readRecords(h.d.record).filter((r) => r.ev === 'start');
+      await until(() => starts().length === 1, 'the stand-in started', WAIT_MS);
+      const standin = starts()[0];
+      assert.ok(standin !== undefined);
+      endedByTest(standin.pid);
+
+      const made = h.c.push('a change of the page', { 'web/added.txt': 'new\n' });
+      const checked = await win.act({ kind: 'update-check' });
+      assert.ok(checked.update?.check?.state === 'available', JSON.stringify(checked));
+      const applied = await win.act({ kind: 'update-apply', to: made });
+      assert.equal(applied.ok, true, JSON.stringify(applied));
+
+      const back = await comingBack(t, h, before.pid);
+      const told = await back.update((u) => u.result !== null, 'the result after the update');
+      assert.equal(told.result?.ok, true, JSON.stringify(told.result));
+      const after = h.server();
+      assert.ok(after !== null);
+      endedByTest(after.pid);
+      assert.notEqual(after.build, before.build, 'another build');
+      assert.equal(h.c.id(), made, 'HEAD of the copy is the pushed commit');
+      assert.equal(procStartOf(before.pid), null, 'the old server has ended');
+      assert.equal(after.envOrigin.atNs, before.envOrigin.atNs, "the old copy's time");
+      assert.deepEqual(h.edgeRuns(), [], 'no browser was started');
+      assert.notEqual(procStartOf(standin.pid), null, 'the terminal opened before still runs');
+
+      await stopCopy(h);
+      killKeepersIn(h.d.s, h.d.box.runtimeDir);
+      await until(() => procStartOf(standin.pid) === null, 'the stand-in ended', WAIT_MS);
     },
   );
 

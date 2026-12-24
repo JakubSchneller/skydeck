@@ -58,7 +58,8 @@ const FONT = '"Cascadia Mono", "Cascadia Code", Consolas, monospace';
 /** The list where the server runs on a Mac, which has none of those; app.js sets `--term-font`. */
 export const MAC_FONT = 'Menlo, Monaco, monospace';
 /** Asked at each use: the welcome says which system it is. */
-const font = () => (document.documentElement.dataset['system'] === 'mac' ? MAC_FONT : FONT);
+const onMac = () => document.documentElement.dataset['system'] === 'mac';
+const font = () => (onMac() ? MAC_FONT : FONT);
 /** A layout change is proposed to the server once it has settled this long. */
 const REFIT_MS = 100;
 /** `input-full` goes once input sent this long ago had no `input-full` (the server answers at once). */
@@ -282,6 +283,9 @@ export function createTerminalView(root, deps) {
       // xterm.js's own log quotes the program's output (ruled, task 33): nothing in the console.
       logLevel: 'off',
       linkHandler: oscLinks(t),
+      // Only a Mac's xterm.js reads it: Option+drag selects while the program has the mouse, as
+      // Shift+drag does elsewhere; without it nothing would.
+      macOptionClickForcesSelection: true,
     });
     t.xterm = xterm;
     xterm.loadAddon(new UnicodeGraphemesAddon());
@@ -1446,15 +1450,16 @@ export function createTerminalView(root, deps) {
 /**
  * Issue #184: whether xterm.js 6.0.0 starts a selection with this press (its SelectionService
  * `handleMouseDown`): the primary button, and while the program has mouse reporting on only with
- * the key that forces a selection — Shift here; on a Mac xterm.js uses Alt instead, and only with
- * its option `macOptionClickForcesSelection`, which this page leaves off. Where this guesses wrong
- * the press changes no selection, which the release then finds.
+ * the key that forces a selection — Shift; on a Mac Option (`altKey`), with xterm.js's option
+ * `macOptionClickForcesSelection`. Where this guesses wrong the press changes no selection, which
+ * the release then finds.
  * @param {Terminal} xterm
  * @param {MouseEvent} event
  * @returns {boolean}
  */
 function startsSelection(xterm, event) {
-  return event.button === 0 && (xterm.modes.mouseTrackingMode === 'none' || event.shiftKey);
+  const forces = onMac() ? event.altKey : event.shiftKey;
+  return event.button === 0 && (xterm.modes.mouseTrackingMode === 'none' || forces);
 }
 
 /** xterm.js 6.0.0's `ALT_CLICK_MOVE_CURSOR_TIME`: an Alt+click shorter than this moves the cursor. */
