@@ -508,6 +508,11 @@ function isWindowsCommand(command: string): boolean {
   return command.startsWith('/mnt/') || /\.exe$/i.test(command);
 }
 
+/** What else a test never starts: a Mac's `open`, and an app's own program, as each browser's is. */
+function isMacAppCommand(command: string): boolean {
+  return /^\/usr\/bin\/open$|\.app\/Contents\/MacOS\//i.test(command);
+}
+
 /** Where execvp looks when the child's environment has no PATH (glibc's default, and more). */
 const DEFAULT_PATH = '/usr/local/bin:/usr/bin:/bin';
 
@@ -555,24 +560,27 @@ function startsWithMz(path: string): boolean {
 }
 
 /**
- * Whether `candidate`, followed as the kernel follows it, is a Windows program. Judged only when it
- * exists: a PATH directory under /mnt/ that does not hold the program is no reason to refuse (the
+ * Whether `candidate`, followed as the kernel follows it, is a program no test starts (a Windows
+ * one, a Mac's `open`, an app's). Judged only when it exists: a PATH directory under /mnt/ that does not hold the program is no reason to refuse (the
  * command's own name is judged by the guard itself).
  */
-function leadsToWindows(candidate: string): boolean {
+function leadsToRefused(candidate: string): boolean {
   let real: string;
   try {
     real = realpathSync.native(candidate); // the kernel's resolution, `..` after the link
   } catch {
     return false; // not there: starting it fails as ENOENT
   }
-  return isWindowsCommand(candidate) || isWindowsCommand(real) || startsWithMz(real);
+  const refused = (path: string): boolean => isWindowsCommand(path) || isMacAppCommand(path);
+  return refused(candidate) || refused(real) || startsWithMz(real);
 }
 
 /**
  * Refuses a Windows program (A32): `command` itself, and every file it can lead to through `PATH`
  * (the child's, or execvp's default when it has none) and symbolic links, judged by name (under
  * /mnt/, *.exe) and by content (a file that starts with "MZ", which is what WSL interop runs).
+ * On every system it refuses `/usr/bin/open` and a program of a Mac app (`….app/Contents/MacOS/`)
+ * too, but not a developer tool inside Xcode.app.
  * Only the program itself is judged: `sh -c '/mnt/c/…'` is a shell, and runs. Active when
  * `always`, or when the environment given to the child carries SKYDECK_TEST_NO_WINDOWS=1. An Error
  * with `code` 'EWINDOWS' for a refusal, null otherwise.
@@ -590,7 +598,8 @@ function windowsGuard(always: boolean, ownEnv: Env): StartGuard {
     const path = (options.env ?? ownEnv)['PATH'] ?? DEFAULT_PATH;
     if (
       !isWindowsCommand(command) &&
-      !candidatesOf(command, options.cwd, path).some(leadsToWindows)
+      !isMacAppCommand(command) &&
+      !candidatesOf(command, options.cwd, path).some(leadsToRefused)
     ) {
       return null;
     }

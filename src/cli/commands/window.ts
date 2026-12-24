@@ -66,6 +66,11 @@ none is open.
   max: 0,
 };
 
+/** The help on a Mac, where the window's browser is Chrome, or the one window.browser names. */
+const USAGE_ON_A_MAC = SPEC.usage
+  .replace('a window in Edge when\nnone is open', 'a window of Google\nChrome when none is open')
+  .replace('nothing on Windows', 'no browser');
+
 const IN_CLAUDE_CODE =
   "the window's server is not started from inside a Claude Code session: every session in the window would inherit that session's environment; run skydeck window in a terminal of your own";
 
@@ -108,7 +113,7 @@ export const command: Command = {
   async run(args, ctx) {
     const parsed = parseCommandArgs(args, SPEC);
     if (parsed.help) {
-      ctx.io.stdout(SPEC.usage);
+      ctx.io.stdout(ctx.platform.system === 'mac' ? USAGE_ON_A_MAC : SPEC.usage);
       return EXIT.ok;
     }
     const options = optionsOf(parsed);

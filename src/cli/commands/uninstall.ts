@@ -33,6 +33,7 @@ import { sanitize } from '../../text/sanitize.ts';
 import { driveC, readableWindowsPath } from '../../window/drive.ts';
 import { stopServer } from '../../window/lifecycle.ts';
 import { listKeeperLines, runtimeFiles } from '../../window/runtime.ts';
+import { macProfileDir } from '../../window/edge.ts';
 import { deriveProfileDirUnder } from '../../window/windows.ts';
 import { parseCommandArgs } from '../args.ts';
 import { CONFIG_DIR, DATA_DIR, RUNTIME_DIR, purgeDir, stateDirSpec } from '../purge.ts';
@@ -88,14 +89,14 @@ export const command: Command = {
       // No database: no record, and no server of this installation (a server opens it first).
       runtimeDirs = runtimeDirsOf(platform, places, null);
       if (purge) refuseWhileKeepersMayLive(platform, runtimeDirs, BEFORE);
-      showProfileFolder(ctx, config);
+      showProfileFolder(ctx, places, config);
       undo(ctx, places, { hash: null, backup: null });
     } else {
       runtimeDirs = await withStoreAt(ctx, places.dbPath, async (store) => {
         const dirs = runtimeDirsOf(platform, places, store.getKv('window_runtime_dir'));
         if (purge) refuseWhileKeepersMayLive(platform, dirs, BEFORE);
         await stopTheServer(ctx, { platform, places, config, store });
-        showProfileFolder(ctx, config);
+        showProfileFolder(ctx, places, config);
         undo(ctx, places, {
           hash: store.getKv('settings_hash'),
           backup: store.getKv('settings_backup'),
@@ -205,8 +206,20 @@ async function stopTheServer(ctx: Context, deck: Deck): Promise<void> {
  * (ruled by the plan owner, task 24: Edge creates it at the window's first start). skydeck never
  * removes it. Nothing is said when it cannot be found or looked at.
  */
-function showProfileFolder(ctx: Context, config: Config): void {
+function showProfileFolder(ctx: Context, places: Places, config: Config): void {
   const { env, files } = ctx.platform;
+  if (ctx.platform.system === 'mac') {
+    const own = macProfileDir(config.window, places);
+    try {
+      if (files.stat(own)?.kind !== 'dir') return;
+    } catch {
+      return;
+    }
+    ctx.io.stdout(
+      `the window's browser profile is in ${sanitize(own)}; the browser wrote it and skydeck leaves it (delete it yourself)\n`,
+    );
+    return;
+  }
   let folder = config.window.profileDir;
   if (folder === null) {
     const drive = driveC(env);

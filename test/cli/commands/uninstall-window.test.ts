@@ -221,6 +221,41 @@ describe('uninstall: the Edge profile folder', () => {
   });
 });
 
+describe('uninstall on a Mac: the browser’s profile folder', () => {
+  const LINE = (folder: string): string =>
+    `the window's browser profile is in ${folder}; the browser wrote it and skydeck leaves it (delete it yourself)`;
+
+  /** An installed machine with a Mac's config.json: `window` alone. */
+  async function macInstalled(t: TestContext, window = {}): Promise<WindowMachine> {
+    const m = await installed(t, {
+      drive: false,
+      env: () => ({ SKYDECK_TEST_CONFIG_SYSTEM: undefined }),
+    });
+    writeFileSync(m.places.configPath, JSON.stringify({ window }));
+    return m;
+  }
+
+  test('skydeck’s own, and there: named and left; not there: no line', async (t) => {
+    const m = await macInstalled(t);
+    noLine(await uninstall(m, [], undefined, { system: 'mac' }), /profile/);
+    const folder = join(m.places.stateDir, 'browser-profile');
+    mkdirSync(folder, { recursive: true });
+
+    const r = await uninstall(m, [], undefined, { system: 'mac' });
+
+    assert.equal(r.code, 0, r.stderr);
+    assert.ok(r.lines.includes(LINE(folder)), r.stdout);
+    assert.ok(existsSync(folder));
+  });
+
+  test('window.profileDir, and there: named as configured', async (t) => {
+    const folder = '/usr/share';
+    const m = await macInstalled(t, { profileDir: folder });
+    const r = await uninstall(m, [], undefined, { system: 'mac' });
+    assert.ok(r.lines.includes(LINE(folder)), r.stdout);
+  });
+});
+
 // ---------------------------------------------------------------------------------------------
 // --purge
 

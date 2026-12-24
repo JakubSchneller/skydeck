@@ -22,10 +22,10 @@
  * ONCE) are put into its configuration; a key read at the start never is (the keep-alive holds
  * `config.window` itself), so a change of one shows "applies after the window restarts".
  */
-import { DEFAULT_CONFIG, parseConfig, UPDATE_CHECKS } from '../platform/config.ts';
+import { configSystem, DEFAULT_CONFIG, parseConfig, UPDATE_CHECKS } from '../platform/config.ts';
 import type { Config } from '../platform/config.ts';
 import { ConfigError } from '../platform/errors.ts';
-import type { FileInfo, Files } from '../platform/types.ts';
+import type { FileInfo, Files, Platform } from '../platform/types.ts';
 import type { Deck } from '../sessions/deck.ts';
 import { describeError } from '../sessions/problems.ts';
 import { sanitize } from '../text/sanitize.ts';
@@ -224,6 +224,17 @@ export const SETTINGS: Readonly<Record<SettingKey, SettingRow>> = {
     ...NUMBER,
     applies: 'restart',
   },
+  // A program: the one that shows the window, in window.edge's place (browserProgram).
+  'window.browser': {
+    group: 'The window',
+    meaning:
+      'The Chromium-family browser that shows the window, in place of window.edge: an absolute path in WSL. null: window.edge.',
+    kind: 'show',
+    names: 'program',
+    ...TEXT,
+    nullable: true,
+    applies: 'restart',
+  },
   // A program (the window, and links with window.links "edge").
   'window.edge': {
     group: 'The window',
@@ -331,6 +342,21 @@ export const SETTINGS: Readonly<Record<SettingKey, SettingRow>> = {
     nullable: false,
     applies: 'now',
   },
+};
+
+/** What is not a Mac's: the server sends none of these rows there and takes no change of one. */
+const NOT_ON_A_MAC: ReadonlySet<SettingKey> = new Set([
+  'window.edge',
+  'window.keepAlive',
+  'window.links',
+]);
+
+/** The meanings that are others on a Mac. */
+const MEANING_ON_A_MAC: Partial<Record<SettingKey, string>> = {
+  'window.browser':
+    'The Chromium-family browser that shows the window: an absolute path to its program. null: Google Chrome in /Applications.',
+  'window.profileDir':
+    'The browser’s profile folder for the window, an absolute path. null: a folder of skydeck’s own.',
 };
 
 /** Beside config.json: the copy kept before a server's first change. */
@@ -486,7 +512,7 @@ function apply(running: Config, key: SettingKey, from: Config): void {
 const STRICT_UTF8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 /** A path that is not a regular file is never written (install's rule for odd files). */
-function lookAt(files: Files, path: string): Look {
+function lookAt(files: Files, path: string, system: Platform['system']): Look {
   let info: FileInfo | null;
   let target = path;
   let text: string;
@@ -529,7 +555,7 @@ function lookAt(files: Files, path: string): Look {
   }
   let config: Config;
   try {
-    config = parseConfig(text, path);
+    config = parseConfig(text, path, system);
   } catch (error) {
     if (error instanceof ConfigError) return { state: 'refused', problem: error.message };
     throw error;
@@ -569,7 +595,8 @@ function writeWhole(files: Files, path: string, target: string, text: string, mo
  */
 export function createSettings(deps: SettingsDeps): Settings {
   const { deck, log } = deps;
-  const files = deck.platform.files;
+  const { files, system } = deck.platform;
+  const rules = configSystem(deck.platform);
   const path = deck.places.configPath;
   const backup = `${path}${BACKUP_SUFFIX}`;
   /** The copy of the file was kept by a change whose write over the file worked. */
@@ -578,35 +605,36 @@ export function createSettings(deps: SettingsDeps): Settings {
   const payloadOf = (look: Look): SettingsPayload => {
     const file =
       look.state === 'file' ? look.config : look.state === 'none' ? DEFAULT_CONFIG : null;
-    const settings = (Object.entries(SETTINGS) as [SettingKey, SettingRow][]).map(
-      ([key, row]): SettingPayload => {
-        const running = valueAt(deck.config, key);
-        const value = file === null ? running : valueAt(file, key);
-        const pending =
-          file !== null &&
-          (row.applies === 'now' || row.applies === 'restart') &&
-          !same(value, running);
-        const fallback = valueAt(DEFAULT_CONFIG, key);
-        return {
-          key,
-          group: row.group,
-          meaning: row.meaning,
-          kind: row.kind,
-          names: row.names,
-          control: row.control,
-          choices: [...row.choices],
-          nullable: row.nullable,
-          applies: row.applies,
-          default: jsonOf(fallback),
-          defaultText: textOf(fallback),
-          inFile: look.state === 'file' && valueAt(look.raw, key) !== undefined,
-          value: jsonOf(value),
-          valueText: textOf(value),
-          pending,
-          runningText: pending ? textOf(running) : null,
-        };
-      },
+    const rows = (Object.entries(SETTINGS) as [SettingKey, SettingRow][]).filter(
+      ([key]) => system !== 'mac' || !NOT_ON_A_MAC.has(key),
     );
+    const settings = rows.map(([key, row]): SettingPayload => {
+      const running = valueAt(deck.config, key);
+      const value = file === null ? running : valueAt(file, key);
+      const pending =
+        file !== null &&
+        (row.applies === 'now' || row.applies === 'restart') &&
+        !same(value, running);
+      const fallback = valueAt(DEFAULT_CONFIG, key);
+      return {
+        key,
+        group: row.group,
+        meaning: (system === 'mac' ? MEANING_ON_A_MAC[key] : undefined) ?? row.meaning,
+        kind: row.kind,
+        names: row.names,
+        control: row.control,
+        choices: [...row.choices],
+        nullable: row.nullable,
+        applies: row.applies,
+        default: jsonOf(fallback),
+        defaultText: textOf(fallback),
+        inFile: look.state === 'file' && valueAt(look.raw, key) !== undefined,
+        value: jsonOf(value),
+        valueText: textOf(value),
+        pending,
+        runningText: pending ? textOf(running) : null,
+      };
+    });
     return {
       path: sanitize(path),
       backup: sanitize(backup),
@@ -627,7 +655,7 @@ export function createSettings(deps: SettingsDeps): Settings {
 
   const payload = (): SettingsPayload => {
     try {
-      return payloadOf(lookAt(files, path));
+      return payloadOf(lookAt(files, path, rules));
     } catch (error) {
       log(`settings: the file was not read (${describeError(error)})`);
       return payloadOf({ state: 'refused', problem: `${path}: cannot be read` });
@@ -640,6 +668,9 @@ export function createSettings(deps: SettingsDeps): Settings {
   const changeable = (name: string): { key: SettingKey } | { refusal: string } => {
     if (!isKey(name))
       return { refusal: `skydeck has no setting ${JSON.stringify(sanitize(name))}` };
+    if (system === 'mac' && NOT_ON_A_MAC.has(name)) {
+      return { refusal: `${name} is not a setting on a Mac` };
+    }
     const row = SETTINGS[name];
     if (row.kind === 'show') {
       const names = row.names === null ? 'is shown only' : NAMES[row.names];
@@ -653,7 +684,7 @@ export function createSettings(deps: SettingsDeps): Settings {
     const named = changeable(name);
     if ('refusal' in named) return refused(named.refusal);
     const { key } = named;
-    const look = lookAt(files, path);
+    const look = lookAt(files, path, rules);
     if (look.state === 'refused') {
       return refused(`${look.problem}; mend the file by hand first: nothing was changed`);
     }
@@ -674,7 +705,7 @@ export function createSettings(deps: SettingsDeps): Settings {
     const text = `${JSON.stringify(after, null, indent).replaceAll('\n', lineEnd)}${lineEnd}`;
     let next: Config;
     try {
-      next = parseConfig(text, path);
+      next = parseConfig(text, path, rules);
     } catch (error) {
       if (!(error instanceof ConfigError)) throw error;
       // config.json's own words, without the path the screen shows at its top.

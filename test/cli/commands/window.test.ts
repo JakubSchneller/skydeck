@@ -21,6 +21,7 @@ import {
   mkdirSync,
   readFileSync,
   realpathSync,
+  statSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
@@ -152,6 +153,8 @@ interface RunOptions {
   net?: (net: Net) => Net;
   /** The command's working directory (default: `project`). */
   cwd?: string;
+  /** Which system the command runs on (the server started is a child on the real one). */
+  system?: Platform['system'];
 }
 
 interface Harness {
@@ -433,6 +436,7 @@ function windowHarness(
         net: options.net?.(net) ?? net,
         appRoot: options.appRoot ?? d.platform.appRoot,
         proc: options.proc?.(d.platform.proc) ?? d.platform.proc,
+        ...(options.system === undefined ? {} : { system: options.system }),
       };
       const before = requests.length;
       const startedAt = performance.now();
@@ -1754,6 +1758,75 @@ describe('foreign text, test seams and fixtures (review 2 of task 25)', () => {
       lines.map((line) => line.outcome).filter((o) => o !== undefined),
       ['not connected: 47613 is the default port of a real server'],
     );
+  });
+});
+
+describe('skydeck window on a Mac (S2 5.3, 5.4)', () => {
+  /** A harness whose config.json is a Mac's: the fake Edge as window.browser, no key of WSL's. */
+  function macHarness(t: TestContext, browser = FAKE_EDGE): Harness {
+    const h = windowHarness(t);
+    writeFileSync(
+      h.d.deck.places.configPath,
+      JSON.stringify({ window: { browser, updateCheck: 'off' } }),
+    );
+    return h;
+  }
+  const MAC = { system: 'mac', env: { SKYDECK_TEST_CONFIG_SYSTEM: undefined } } as const;
+
+  test('the browser gets the four arguments, with skydeck’s own profile folder, in the home folder; the line, exit 0', async (t) => {
+    const h = macHarness(t);
+
+    const r = await h.run([], { ...MAC, env: { ...MAC.env, FAKE_EDGE_PAGE: 'once' } });
+
+    assert.equal(r.code, 0, r.stderr);
+    assert.match(r.stdout, SUCCESS);
+    const [run, ...more] = h.edgeRuns();
+    assert.ok(run !== undefined && more.length === 0, 'the browser started once');
+    const { port, token } = appOf(run);
+    const profile = join(h.d.deck.places.stateDir, 'browser-profile');
+    assert.deepEqual(run.argv, [
+      `--app=http://127.0.0.1:${port}/#t=${token}`,
+      `--user-data-dir=${profile}`,
+      '--no-first-run',
+      '--no-default-browser-check',
+    ]);
+    assert.equal(realpathSync(run.cwd), realpathSync(h.d.platform.homeDir));
+    assert.equal(statSync(profile).mode & 0o777, 0o700);
+    assert.deepEqual(h.mntAsked, []);
+  });
+
+  test('a browser that is not there: named, with window.browser; exit 1, the server keeps running', async (t) => {
+    const h = macHarness(t, '/nowhere/Chromium');
+
+    const r = await h.run([], MAC);
+
+    assert.equal(r.code, 1);
+    assert.equal(
+      r.stderr,
+      `skydeck: Chromium was not found at /nowhere/Chromium; set window.browser to a Chromium-family browser in ${h.d.deck.places.configPath}, or open the window in any browser with skydeck window --print-url\n`,
+    );
+    assert.ok(typeof (await h.client().ping()) === 'object', 'the server keeps running');
+  });
+
+  test('a browser whose page does not connect: the line names the browser, not Edge', async (t) => {
+    const h = macHarness(t);
+
+    const r = await h.run([], { ...MAC, times: { pageMs: 1500 } });
+
+    assert.equal(r.code, 1);
+    assert.equal(
+      r.stderr,
+      'skydeck: msedge was started, but no window connected within 1.5 seconds; open the window in any browser with skydeck window --print-url\n',
+    );
+  });
+
+  test('--help names Google Chrome, not Edge, Windows or WSL', async (t) => {
+    const h = macHarness(t);
+
+    const { stdout } = await h.run(['--help'], MAC);
+
+    assert.match(stdout, /and a window of Google\nChrome when none is open/);
+    assert.doesNotMatch(stdout, /Edge|Windows|WSL/);
   });
 });
 

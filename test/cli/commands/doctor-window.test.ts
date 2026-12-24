@@ -1010,6 +1010,25 @@ describe('doctor: the C: drive, Edge and the profile folder', () => {
     lineOf(await doctor(machine(t, { ...missing, used: false })), 'info', /Edge was not found/);
   });
 
+  test('window.browser set: the program checked is that one; a problem names both keys', async (t) => {
+    const m = machine(t);
+    const browser = join(m.s.root, 'chrome.exe');
+    writeFileSync(m.places.configPath, JSON.stringify({ window: { browser, keepAlive: 'off' } }));
+    const advice = `set window.browser (which names it now, in place of window.edge) in ${m.places.configPath}`;
+    assert.ok(
+      (await doctor(m)).lines.includes(`problem  Edge was not found at ${browser}; ${advice}`),
+    );
+    mkdirSync(browser);
+    assert.ok(
+      (await doctor(m)).lines.includes(
+        `problem  window.browser ${browser} is not a file; ${advice}`,
+      ),
+    );
+    rmSync(browser, { recursive: true });
+    writeFileSync(browser, '');
+    assert.ok((await doctor(m)).lines.includes(`ok       Edge: ${browser}`));
+  });
+
   test('the default window.edge is read on the stand-in drive', async (t) => {
     const m = machine(t);
     assert.ok(m.drive !== null);
@@ -2290,25 +2309,82 @@ async function untilGone(pid: number, start: number | null): Promise<void> {
 }
 
 describe('doctor: the window on a Mac', () => {
-  test('no line about WSL or Windows, and none counted; no python3 is needed for a core limit', async (t) => {
+  /** A machine with a Mac's config.json: `window` alone. */
+  function macMachine(t: TestContext, window: Record<string, unknown> = {}): WindowMachine {
     const m = machine(t, {
       drive: false,
-      window: { keepAlive: 'wsl' },
       env: (s) => ({
         WSL_INTEROP: undefined,
         WSL_DISTRO_NAME: undefined,
+        SKYDECK_TEST_CONFIG_SYSTEM: undefined,
         SKYDECK_TEST_PYTHON3: join(s.root, 'no-python3'),
       }),
     });
+    writeFileSync(m.places.configPath, JSON.stringify({ window }));
+    return m;
+  }
+
+  test('no line about WSL or Windows, and none counted; no python3 is needed for a core limit', async (t) => {
+    const m = macMachine(t, { keepAlive: 'wsl' });
     await startFakeServe(t, m, {});
 
     const r = await doctor(m, { system: 'mac' });
 
-    noLine(r, /C: drive|Edge|WSL|wsl|keep-alive|interop/);
+    noLine(r, /C: drive|Edge|WSL|wsl|interop|\/proc/);
+    lineOf(
+      r,
+      'ok',
+      /^ok {7}keep-alive: a Mac needs none; while it sleeps, every session stands still until it wakes$/,
+    );
     lineOf(
       r,
       'ok',
       /^ok {7}core dumps: a Mac writes none by default; the window's server needs no limit$/,
+    );
+  });
+
+  test('the browser: there, not there, not a file; a problem names window.browser and the file', async (t) => {
+    const m = macMachine(t);
+    const browser = join(m.s.root, 'Chromium');
+    const set = `set window.browser to a Chromium-family browser in ${m.places.configPath}`;
+    const lineWith = async (path: string): Promise<string | undefined> => {
+      writeFileSync(m.places.configPath, JSON.stringify({ window: { browser: path } }));
+      const r = await doctor(m, { system: 'mac' });
+      return r.lines.find((line) => /browser(:| )/.test(line) && !line.includes('profile'));
+    };
+    assert.equal(await lineWith(browser), `problem  Chromium was not found at ${browser}; ${set}`);
+    writeFileSync(browser, '');
+    assert.equal(await lineWith(browser), `ok       the window's browser: ${browser}`);
+    assert.equal(
+      await lineWith(m.s.root),
+      `problem  window.browser ${m.s.root} is not a file; ${set}`,
+    );
+  });
+
+  test('the browser’s profile folder: skydeck’s own, or window.profileDir', async (t) => {
+    const own = macMachine(t);
+    const line = (folder: string, whose: string): string =>
+      `ok       the window's browser profile folder: ${folder} (${whose})`;
+    assert.ok(
+      (await doctor(own, { system: 'mac' })).lines.includes(
+        line(join(own.places.stateDir, 'browser-profile'), "skydeck's own"),
+      ),
+    );
+    const set = macMachine(t, { profileDir: '/some/folder' });
+    assert.ok(
+      (await doctor(set, { system: 'mac' })).lines.includes(
+        line('/some/folder', 'window.profileDir'),
+      ),
+    );
+  });
+
+  test('a port whose holder a Mac does not tell: info, without a Linux file', async (t) => {
+    const m = macMachine(t);
+    const proc = { ...m.platform.proc, tcpListening: () => null };
+    lineOf(
+      await doctor(m, { system: 'mac', proc }),
+      'info',
+      /^info {5}port \d+ on 127\.0\.0\.1: what holds it is not known on a Mac$/,
     );
   });
 });

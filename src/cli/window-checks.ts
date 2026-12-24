@@ -14,6 +14,7 @@
 // applies that to what these checks report.
 import { isAbsolute, join } from 'node:path';
 
+import { browserProgram } from '../platform/config.ts';
 import type { Config } from '../platform/config.ts';
 import { SkydeckError } from '../platform/errors.ts';
 import { processSource } from '../platform/paths.ts';
@@ -28,6 +29,7 @@ import { isoFromNs } from '../platform/time.ts';
 import { computeBuild } from '../window/build.ts';
 import { controlClient } from '../window/client.ts';
 import { driveC, readablePath } from '../window/drive.ts';
+import { browserName, edgeKeyAdvice, macProfileDir } from '../window/edge.ts';
 import { digestEnvironment, environmentDifference } from '../window/env-compare.ts';
 import { startedByWindow } from '../window/env.ts';
 import { failureKind } from '../window/auth.ts';
@@ -406,7 +408,12 @@ async function checkPort(view: WindowView, report: Report): Promise<void> {
   const where = `port ${port} on 127.0.0.1`;
   const listening = platform.proc.tcpListening(port);
   if (listening === null) {
-    report('info', `${where}: /proc/net/tcp cannot be read, so what holds it is not known`);
+    report(
+      'info',
+      onMac(view)
+        ? `${where}: what holds it is not known on a Mac`
+        : `${where}: /proc/net/tcp cannot be read, so what holds it is not known`,
+    );
     return;
   }
   if (!listening) {
@@ -509,7 +516,13 @@ function checkUpdate(view: WindowView, report: Report): void {
  * as the server judges one it did not start, its `keepalive.interop` socket.
  */
 async function checkKeepAlive(view: WindowView, report: Report): Promise<void> {
-  if (onMac(view)) return;
+  if (onMac(view)) {
+    report(
+      'ok',
+      'keep-alive: a Mac needs none; while it sleeps, every session stands still until it wakes',
+    );
+    return;
+  }
   const { config } = view.deck ?? unreachable();
   const wslconfig = readWslconfig(view);
   if (wslconfig.on) {
@@ -783,12 +796,24 @@ function checkDrive(view: WindowView, report: Report): void {
   }
 }
 
-/** S2 16.3 Edge: window.edge exists (it is never started here). */
+/** S2 16.3 Edge: browserProgram exists (it is never started here). */
 function checkEdge(view: WindowView, report: Report): void {
-  if (onMac(view)) return;
   const { facts } = view;
   const { platform, places } = facts;
-  const { edge } = (facts.config ?? unreachable()).window;
+  const { window } = facts.config ?? unreachable();
+  const edge = browserProgram(window, platform.system);
+  if (onMac(view)) {
+    const info = platform.files.stat(edge);
+    const advice = `set window.browser to a Chromium-family browser in ${places.configPath}`;
+    if (info === null) {
+      report('problem', `${browserName(edge)} was not found at ${edge}; ${advice}`);
+    } else if (info.kind !== 'file') {
+      report('problem', `window.browser ${edge} is not a file; ${advice}`);
+    } else {
+      report('ok', `the window's browser: ${edge}`);
+    }
+    return;
+  }
   const path = readablePath(platform.env, edge);
   if (path === null) {
     report('problem', `Edge at ${edge} cannot be checked: ${NOT_MOUNTED}`);
@@ -796,9 +821,16 @@ function checkEdge(view: WindowView, report: Report): void {
   }
   const info = platform.files.stat(path);
   if (info === null) {
-    report('problem', `Edge was not found at ${edge}; set window.edge in ${places.configPath}`);
+    report(
+      'problem',
+      `Edge was not found at ${edge}; ${edgeKeyAdvice(window)} in ${places.configPath}`,
+    );
   } else if (info.kind !== 'file') {
-    report('problem', `window.edge ${edge} is not a file; set window.edge in ${places.configPath}`);
+    const key = window.browser === null ? 'window.edge' : 'window.browser';
+    report(
+      'problem',
+      `${key} ${edge} is not a file; ${edgeKeyAdvice(window)} in ${places.configPath}`,
+    );
   } else {
     report('ok', `Edge: ${edge}`);
   }
@@ -806,10 +838,18 @@ function checkEdge(view: WindowView, report: Report): void {
 
 /** S2 16.3 profile folder (5.4): window.profileDir, or derived without starting a Windows program. */
 function checkProfileFolder(view: WindowView, report: Report): void {
-  if (onMac(view)) return;
   const { facts } = view;
   const { platform, places } = facts;
-  const { profileDir } = (facts.config ?? unreachable()).window;
+  const { window } = facts.config ?? unreachable();
+  const { profileDir } = window;
+  if (onMac(view)) {
+    const whose = profileDir === null ? "skydeck's own" : 'window.profileDir';
+    report(
+      'ok',
+      `the window's browser profile folder: ${macProfileDir(window, places)} (${whose})`,
+    );
+    return;
+  }
   if (profileDir !== null) {
     report('ok', `the window's Edge profile folder: ${profileDir} (window.profileDir)`);
     return;

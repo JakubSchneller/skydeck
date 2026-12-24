@@ -1232,6 +1232,7 @@ describe('writeWindowConfig (A32)', () => {
     assert.deepEqual(config.window, {
       port: 47001,
       edge: edgeStub,
+      browser: null,
       profileDir: null,
       keepAlive: 'off',
       links: 'edge',
@@ -1252,6 +1253,7 @@ describe('writeWindowConfig (A32)', () => {
     assert.deepEqual(config.window, {
       port: 47613,
       edge: edgeStub,
+      browser: null,
       profileDir: null,
       keepAlive: 'off',
       links: 'edge',
@@ -1282,6 +1284,7 @@ describe('writeWindowConfig (A32)', () => {
     assert.deepEqual(config.window, {
       port: 47000,
       edge: edgeStub,
+      browser: null,
       profileDir: null,
       keepAlive: 'wsl',
       links: 'default',

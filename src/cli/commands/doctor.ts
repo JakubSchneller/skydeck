@@ -60,6 +60,8 @@ const SPEC: ArgSpec = {
   max: 0,
 };
 
+const USAGE_ON_A_MAC = SPEC.usage.replace('the keep-alive, Edge,', 'the browser,');
+
 type Kind = 'ok' | 'info' | 'problem';
 type Report = (kind: Kind, text: string) => void;
 
@@ -102,7 +104,7 @@ export const command: Command = {
   async run(args, ctx) {
     const parsed = parseCommandArgs(args, SPEC);
     if (parsed.help) {
-      ctx.io.stdout(SPEC.usage);
+      ctx.io.stdout(ctx.platform.system === 'mac' ? USAGE_ON_A_MAC : SPEC.usage);
       return EXIT.ok;
     }
     const { platform } = ctx;

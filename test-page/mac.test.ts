@@ -16,6 +16,7 @@ import { launched, showsText } from './helpers/shell.ts';
 import {
   hexOf,
   inputOf,
+  noticeText,
   promptOf,
   resumeHere,
   until,
@@ -194,6 +195,71 @@ test('the page of a server on a Mac', async (t) => {
       await until(async () => /shell-2$/m.test(await copied()), "the shell's text copied");
       assert.equal(read(), before, "nothing reached the session's program");
       assert.deepEqual(problems, [], 'the page reports no problem');
+    },
+  );
+
+  await t.test(
+    'links: Cmd+click opens one and Ctrl+click does not; the bar of a link that leads elsewhere says Cmd',
+    async (t) => {
+      const opened: string[][] = [];
+      const platform = (p: Platform): Platform => ({
+        ...mac(p),
+        processes: {
+          ...p.processes,
+          startDetached(command, args, options) {
+            if (command !== '/usr/bin/open')
+              return p.processes.startDetached(command, args, options);
+            opened.push([...args]);
+            return Promise.resolve({
+              pid: process.pid,
+              exited: Promise.resolve({ code: 0, signal: null }),
+            });
+          },
+        },
+      });
+      const l = await launched(t, chromium, { server: { platform } });
+      const { page, d } = l;
+      d.resumable(S1);
+      await resumeHere(page, S1);
+      await untilScreen(page, promptOf(S1));
+      const say = async (line: string): Promise<void> => {
+        await page.keyboard.type(line);
+        await page.keyboard.press('Enter');
+      };
+      const click = async (text: string, key: 'Meta' | 'Control'): Promise<void> => {
+        const box = await page
+          .locator('#terminal .tv-term:not([hidden]) .xterm-rows > div')
+          .filter({ hasText: text })
+          .last()
+          .boundingBox();
+        assert.ok(box !== null, `${text} is on the screen`);
+        await page.mouse.move(box.x + 60, box.y + box.height / 2);
+        await sleep(200); // xterm.js finds links on a move
+        await page.keyboard.down(key);
+        await page.mouse.down();
+        await page.mouse.up();
+        await page.keyboard.up(key);
+      };
+
+      await say('/red https://example.com/plain');
+      await untilScreen(page, /^https:\/\/example\.com\/plain$/m);
+      await click('https://example.com/plain', 'Control');
+      await sleep(500);
+      assert.deepEqual(opened, [], 'Ctrl+click opens nothing');
+      await click('https://example.com/plain', 'Meta');
+      await until(() => opened.length === 1, 'the link opened');
+      assert.deepEqual(opened, [['https://example.com/plain']]);
+
+      await say('/link https://example.com/target click-here-now');
+      await untilScreen(page, /^click-here-now$/m);
+      await click('click-here-now', 'Meta');
+      const words =
+        'this link leads to https://example.com/target; Cmd+click it again or click Open';
+      await until(async () => (await noticeText(page, 'link')) === words, 'the target shown');
+      await click('click-here-now', 'Meta');
+      await until(() => opened.length === 2, 'the second click opened it');
+      assert.deepEqual(opened[1], ['https://example.com/target']);
+      assert.deepEqual(l.problems, [], 'the page reports no problem');
     },
   );
 });

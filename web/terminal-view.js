@@ -60,6 +60,8 @@ export const MAC_FONT = 'Menlo, Monaco, monospace';
 /** Asked at each use: the welcome says which system it is. */
 const onMac = () => document.documentElement.dataset['system'] === 'mac';
 const font = () => (onMac() ? MAC_FONT : FONT);
+/** @param {MouseEvent} event  On a Mac Ctrl+click is the system's right click. */
+const opensLink = (event) => (onMac() ? event.metaKey : event.ctrlKey);
 /** A layout change is proposed to the server once it has settled this long. */
 const REFIT_MS = 100;
 /** `input-full` goes once input sent this long ago had no `input-full` (the server answers at once). */
@@ -89,7 +91,8 @@ const TEXTS = {
   inputFull:
     'this terminal is not taking input at the moment: not all of what you typed or pasted reached the program',
   /** @param {string} url */
-  linkTarget: (url) => `this link leads to ${url}; Ctrl+click it again or click Open`,
+  linkTarget: (url) =>
+    `this link leads to ${url}; ${onMac() ? 'Cmd' : 'Ctrl'}+click it again or click Open`,
   /** The button of the link's bar (S2 9.6). */
   open: 'Open',
   openTitle: 'Open this link',
@@ -639,7 +642,7 @@ export function createTerminalView(root, deps) {
    */
   const oscLinks = (t) => ({
     activate(event, uri, range) {
-      if (!event.ctrlKey) {
+      if (!opensLink(event)) {
         return;
       }
       const target = canonical(uri);
@@ -762,7 +765,7 @@ export function createTerminalView(root, deps) {
           },
           text: url,
           activate(event) {
-            if (event.ctrlKey) {
+            if (opensLink(event)) {
               disarm(t);
               deps.openLink(url);
             }

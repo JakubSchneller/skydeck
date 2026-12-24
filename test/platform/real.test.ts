@@ -2461,6 +2461,33 @@ describe('the Windows guard (A32)', () => {
     assert.equal(existsSync(marker), false, 'no stub ran');
   });
 
+  test("a Mac's `open` and an app's own program are refused too, also through a link and PATH; a developer tool in Xcode.app runs", async (t) => {
+    const s = sandbox(t);
+    const { marker, write } = stubs(s);
+    const platform = realPlatformWith('1');
+    const app = join(s.root, 'Applications', 'Google Chrome.app', 'Contents', 'MacOS');
+    mkdirSync(app, { recursive: true });
+    write(join(app, 'Google Chrome'));
+    symlinkSync(join(app, 'Google Chrome'), join(s.bin, 'browser'));
+    for (const command of [join(app, 'Google Chrome'), 'browser', '/usr/bin/open']) {
+      await assertRefused(platform, s, command, { PATH: s.bin });
+    }
+    if (existsSync('/usr/bin/open')) {
+      await assertRefused(platform, s, 'open', { PATH: `${s.bin}:/usr/bin` });
+    }
+    assert.equal(existsSync(marker), false, 'no stub ran');
+
+    const tools = join(s.root, 'Applications', 'Xcode.app', 'Contents', 'Developer', 'usr', 'bin');
+    mkdirSync(tools, { recursive: true });
+    write(join(tools, 'git'));
+    const ran = await platform.runner.run(join(tools, 'git'), [], {
+      cwd: s.root,
+      env: { PATH: s.bin },
+    });
+    assert.equal(ran.code, 0);
+    assert.ok(existsSync(marker), 'it ran');
+  });
+
   test('a name that leads to a program ending in .exe through a link is refused too', async (t) => {
     const s = sandbox(t);
     const { marker, write } = stubs(s);
