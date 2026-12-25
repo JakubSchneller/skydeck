@@ -184,7 +184,8 @@ so no value can add a line to the file.
 
 On a Mac `uptime`, `stat` and `argv_b64` are empty, `boot_id` is the output of `sysctl -n
 kern.bootsessionuuid` (upper case there; ingest takes it in lower case), and `time_ns` comes from
-`perl`'s `gettimeofday` where `date +%s%N` prints anything but digits.
+`perl`'s `gettimeofday` where `date +%s%N` prints anything but digits. The launch command comes from
+reconcile (5.4) alone.
 
 The inputs of these two events contain no conversation content.
 
@@ -288,8 +289,9 @@ event skydeck has of a copy's process is already that of a session the process `
 the spool files of both the copy's start and its end were lost, or no hook spoke at all and
 reconcile is the first to see a process that had cleared already (it started before `skydeck
 install`, or its hook did not run) —, that cleared session is linked in the copy's place. It heals
-itself at that session's first prompt (7.2). On a Mac no copy is recorded, at ingest or at
-reconcile: both read a process's arguments, which skydeck does not have there.
+itself at that session's first prompt (7.2). On a Mac only reconcile records a copy: the hook does
+not read a process's arguments there, so a copy that ended before a reconcile saw it is a session of
+its own.
 
 **Order.** "Earlier" and "latest" for events mean ordering by (`time_ns`, `id`), but among the
 events of ONE process (same boot, pid and process start): those are ordered by (`uptime_cs`,
@@ -353,6 +355,14 @@ seconds since 1970: the hook writes that text, Claude Code writes it into the li
 from one snapshot of all processes that is at most a second old and is dropped at every refresh; a
 pid the kernel says is gone is gone at once, and one the snapshot does not hold is asked alone. Only
 a `ps` that ends with 1 and prints nothing means "no such process"; any other failure is an error.
+
+The other facts of `/proc` come from macOS too (`src/platform/mac.ts`), each null when its program
+fails. A process's arguments: `sysctl` `KERN_PROCARGS2`, read by a short python3 program (Node.js
+has no `sysctl`; `ps` joins the arguments with spaces and is never taken for them), byte for byte as
+`/proc/<pid>/cmdline` gives them, asked once per process and its start; an answer of any other form
+than the known one is none. The terminal of its standard input: the `tty` of `ps`. Free memory: the
+free, inactive, speculative and purgeable pages of `vm_stat`. A port's listener: `netstat -an`,
+since `lsof` without root lists only the user's own. Another user's arguments cannot be read.
 
 "Does not exist" means exactly that: the file is not there. When the boot id or
 `/proc/<pid>/stat` cannot be read for another reason (no permission, too many open files), the
@@ -1638,5 +1648,3 @@ inspecting local files, unless marked otherwise.
   itself). From follow-up F40 the window asks, on the new session, whether to carry them over
   (7.1, "Carry over after `/clear`"); nothing is copied without that answer.
 - Jumping to a terminal tab that is already open (step 2 leaves it out too).
-- On a Mac: the flags a process was started with (5.3 "Copies" and 7.6 rest on them).
-  `docs/plans/mac-port.md` plans it.

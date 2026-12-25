@@ -61,7 +61,7 @@ export function runMacProgram(
 
 /**
  * Prints the arguments of process argv[1] in hex, each followed by a zero byte, from the kernel's
- * KERN_PROCARGS2 (49 under CTL_KERN, 1; KERN_ARGMAX is 8): the count, the program's path filled with
+ * KERN_PROCARGS2 (49 under CTL_KERN 1; KERN_ARGMAX is 8): the count, the program's path filled with
  * zeros to 8 bytes, the arguments, then the environment. Where the arguments start is counted, not
  * searched: an empty first one would look like the filling, and a variable be taken for the last.
  * Any other form, a process that is gone or another user's: exit 1.

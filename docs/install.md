@@ -78,8 +78,9 @@ also `ps`, `sysctl` and, where `date` knows no nanoseconds, `perl`, which every 
 
 skydeck needs Apple's developer tools: it uses their `git` and `python3`. `xcode-select --install`
 installs them. Without them `skydeck doctor` says so, and skydeck starts neither program (macOS
-would open an install window for each). The rest of this guide holds, but for what it says of WSL
-and Windows.
+would open an install window for each). Then follow "Install" below. When a new terminal does not
+find `skydeck` afterwards, add `export PATH="$HOME/.local/bin:$PATH"` to `~/.zshrc`: a Mac's shell
+is zsh. The rest of this guide holds, but for what it says of WSL and Windows.
 
 **The window on a Mac** is a window of Google Chrome: `skydeck window`, in a terminal of your own,
 starts skydeck's server and opens it, with a profile folder of its own
@@ -97,16 +98,25 @@ prints an address for any browser instead. What "The window (step 2)" says holds
 - Cmd+click opens a link in a terminal (Ctrl+click is a Mac's right click), in your default browser.
 - There is no keep-alive, and none is needed. But while the Mac sleeps, every session stands still
   until it wakes. To let sessions work on while you are away, keep it awake: `caffeinate -i` in a
-  terminal, or the Mac's own settings. A restart of the Mac ends the sessions of the window.
+  terminal, or the Mac's own settings.
 - `window.edge` and `window.links` `"edge"` are errors in a Mac's `config.json`, and Settings shows
   neither of them, nor `window.keepAlive`.
 
-Known limits of the commands on a Mac:
+**After a restart of the Mac** the sessions that ran have ended. `skydeck window` offers to bring
+them back ("Before the restart … sessions were open"), and `skydeck restore` does it from a
+terminal, as after a restart of WSL.
 
-- skydeck does not know the flags a session was started with: `skydeck show` says `launch: unknown`,
-  and `resume` and `restore` start `claude --resume <id>` without flags, saying so.
-- A copy of a session that Claude Code's background feature makes (agent view, `/bg`) shows as a
-  session of its own, not as a copy of its original.
+Known limits on a Mac:
+
+- A logout can end your sessions too, but it is no restart: skydeck offers nothing then. Resume them
+  from the list, where they are marked as ended unexpectedly.
+- skydeck reads the flags of a session, and whether it is a copy (agent view, `/bg`), from its
+  process while it runs: at the next command, or by itself while the window's server runs; this
+  needs python3. For a session that ended before that `skydeck show` says `launch: unknown`, it is
+  resumed without flags, and such a copy shows as a session of its own.
+- A session's shell in the window (Ctrl+Shift+S) is a login shell. On a Mac a login zsh puts the
+  system's folders first on `PATH` again, so `node` or `python3` there can be another one than in
+  the session above it. Your `~/.zprofile` or `~/.zshrc` decides which comes first.
 - The events of one process are ordered by the clock alone. When the clock steps back between two
   events that follow each other closely (the end and the start of a `/clear`), they can be taken in
   the wrong order.

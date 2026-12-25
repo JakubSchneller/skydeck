@@ -6569,8 +6569,8 @@ are problems.
 On a Mac the interop and C: drive lines are left out. The keep-alive line is `ok`:
 `keep-alive: a Mac needs none; while it sleeps, every session stands still until it wakes`. The Edge
 line is the browser's, `the window's browser: <path>`, and its problem names `window.browser`; the
-profile folder line names the folder of 5.4; the port line says that what holds the port is
-not known on a Mac.
+profile folder line names the folder of 5.4; the port line is the
+same, its `info` naming `/usr/sbin/netstat` for `/proc/net/tcp`.
 
 In a test sandbox (`SKYDECK_TEST_NO_WINDOWS=1`, 17) `doctor` and `uninstall` read nothing under
 `/mnt/`: the directory `SKYDECK_TEST_MNT_C` names stands for `/mnt/c`, and without it the C: drive

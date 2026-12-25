@@ -241,7 +241,8 @@ restart … sessions were open"), with a check box each; the ones the restart cu
 **Not now** hides the offer; until the next restart, typing `>restore` in the quick switcher still
 offers it. Without the window, `skydeck restore` in a terminal resumes the first session there and
 prints a command for each of the others (with `terminal` set to `wezterm` in Settings or in
-`config.json`, it opens a WezTerm tab for each).
+`config.json`, it opens a WezTerm tab for each). On a Mac all of this holds after a restart of the
+Mac, in any terminal of yours.
 
 ![The offer after a restart: four sessions with check boxes, three of them ticked, and the buttons Restore 3 and Not now.](img/restore.png)
 

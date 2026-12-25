@@ -2383,13 +2383,23 @@ describe('doctor: the window on a Mac', () => {
     );
   });
 
-  test('a port whose holder a Mac does not tell: info, without a Linux file', async (t) => {
+  test('the port: free, held by another program; when netstat fails info, without a Linux file', async (t) => {
     const m = macMachine(t);
-    const proc = { ...m.platform.proc, tcpListening: () => null };
-    lineOf(
-      await doctor(m, { system: 'mac', proc }),
-      'info',
-      /^info {5}port \d+ on 127\.0\.0\.1: what holds it is not known on a Mac$/,
-    );
+    for (const [listening, kind, line] of [
+      [false, 'ok', /^ok {7}port \d+ on 127\.0\.0\.1 is free for the window's server$/],
+      [
+        true,
+        'problem',
+        /^problem {2}something that is not this installation's window server listens on 127\.0\.0\.1:/,
+      ],
+      [
+        null,
+        'info',
+        /^info {5}port \d+ on 127\.0\.0\.1: \/usr\/sbin\/netstat gave no answer, so what holds it is not known$/,
+      ],
+    ] as const) {
+      const proc = { ...m.platform.proc, tcpListening: () => listening };
+      lineOf(await doctor(m, { system: 'mac', proc }), kind, line);
+    }
   });
 });

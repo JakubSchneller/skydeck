@@ -411,7 +411,7 @@ async function checkPort(view: WindowView, report: Report): Promise<void> {
     report(
       'info',
       onMac(view)
-        ? `${where}: what holds it is not known on a Mac`
+        ? `${where}: /usr/sbin/netstat gave no answer, so what holds it is not known`
         : `${where}: /proc/net/tcp cannot be read, so what holds it is not known`,
     );
     return;
