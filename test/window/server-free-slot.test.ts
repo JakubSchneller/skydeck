@@ -107,7 +107,11 @@ describe('the number of a session whose program ended (F43)', () => {
 
   test(
     "A2, the owner's case: a session marked done that keeps running and ends later frees its number without Show done, Close or a restart",
-    { skip: onMac('a Mac’s hook can report the start only after the mark, which lifts it') },
+    {
+      skip: onMac(
+        'a Mac hides the session in the list that shows its end; the test waits for a later one',
+      ),
+    },
     async (t) => {
       const { page, list } = await started(t, [S1, S2]);
       const first = termOf(list, S1);

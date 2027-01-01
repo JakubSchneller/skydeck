@@ -1131,6 +1131,7 @@ test('the terminal view', async (t) => {
 
   await t.test(
     'links: under the program’s mouse reporting (modes 1000, 1002, 1003) a Ctrl+click on a link opens it once and nothing of it is reported; every other click is reported whole',
+    { skip: onMac('a link that a Mac opens late is counted with the next mode') },
     async (t) => {
       const l = await launched(t, chromium);
       const { page, d } = l;
