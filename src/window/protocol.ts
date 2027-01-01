@@ -215,9 +215,17 @@ export interface ResizeMessage {
  *  the act can carry one (src/window/shells.ts). There is no act that hides, shows or ends a
  *  shell: shown and hidden is the page's, the end is the shell's `exit` or its session's.
  *
+ *  S2 7.11: `watch` opens a read-only watch of a session that runs in another terminal's tmux
+ *  pane; `ok` also when one runs. It names only the session: the pane, the program (tmux) and its
+ *  arguments are the server's (src/window/watches.ts). `unwatch` ends the watch `term`.
+ *
  *  Issue #234 (S2 5.2): `env-hint-seen` closes the bar of a changed startup file on every page:
  *  the server stores the shown file's time and shows the bar again only for a later change. It
- *  carries no field: what is dismissed is what the server shows (src/window/env-hint.ts). */
+ *  carries no field: what is dismissed is what the server shows (src/window/env-hint.ts).
+ *
+ *  S2 12.13: `shortcut-add` puts skydeck's shortcut into the Windows Start menu, as `skydeck window
+ *  --shortcut` does, but never over another skydeck's. It carries no field: the places, the names
+ *  and what the shortcut starts are the server's (src/window/shortcut.ts). */
 export type ActMessage =
   | {
       t: 'act';
@@ -278,6 +286,7 @@ export type ActMessage =
   | { t: 'act'; id: number; kind: 'setting-default'; key: string }
   | { t: 'act'; id: number; kind: 'update-check' | 'update-look' | 'update-seen' }
   | { t: 'act'; id: number; kind: 'env-hint-seen' }
+  | { t: 'act'; id: number; kind: 'shortcut-add' }
   | { t: 'act'; id: number; kind: 'update-apply'; to: string }
   | { t: 'act'; id: number; kind: 'reorder'; sessionId: string; direction: 'up' | 'down' }
   | {
@@ -299,10 +308,32 @@ export type ActMessage =
     }
   | { t: 'act'; id: number; kind: 'dismiss-carry-over'; sessionId: string }
   | { t: 'act'; id: number; kind: 'shell'; term: string; cols: number; rows: number }
+  | { t: 'act'; id: number; kind: 'watch'; sessionId: string }
+  | { t: 'act'; id: number; kind: 'unwatch'; term: string }
   /** The title bar's status buttons (src/window/buttons.ts): their last answers; `button-action`
    *  starts one of a button's actions. */
   | { t: 'act'; id: number; kind: 'buttons' }
-  | { t: 'act'; id: number; kind: 'button-action'; index: number; action: string };
+  | { t: 'act'; id: number; kind: 'button-action'; index: number; action: string }
+  /** The panels (S2 7.12, src/window/panels.ts): the list, turning one on as what was shown (`rev`)
+   *  or off, and this page's one opening, which it names by a number of its own (`run`). */
+  | { t: 'act'; id: number; kind: 'panels' }
+  | { t: 'act'; id: number; kind: 'panel-on'; name: string; rev: string }
+  | { t: 'act'; id: number; kind: 'panel-off'; name: string }
+  | { t: 'act'; id: number; kind: 'panel-open'; name: string; run: number }
+  | { t: 'act'; id: number; kind: 'panel-close'; run: number };
+/** A panel's page called `skydeck.send` (S2 7.12): `line`, the value as JSON text of at most
+ *  16 KiB, for the stdin of the program of the page's opening `run`. No answer. */
+export interface PanelInMessage {
+  t: 'panel-in';
+  run: number;
+  line: string;
+}
+/** The frame of the opening `run` has handled a `panel` message with a session or lines: the next
+ *  one may come. No answer. */
+export interface PanelGotMessage {
+  t: 'panel-got';
+  run: number;
+}
 /** Follow-up F13: the page's colours changed while it is open — Mode or Colour theme was picked in
  *  the settings screen (F39; before it, the title bar's switches) here or in another window of the
  *  profile, or the system's scheme changed while the page follows it. The same colours as
@@ -323,7 +354,9 @@ export type PageMessage =
   | InputMessage
   | ResizeMessage
   | ActMessage
-  | ThemeMessage;
+  | ThemeMessage
+  | PanelInMessage
+  | PanelGotMessage;
 
 // ---------------------------------------------------------------------------------------------
 // server → page
@@ -344,6 +377,11 @@ export interface WelcomeMessage {
   bootId: string;
   version: string;
   keepAlive: KeepAlivePayload;
+  /**
+   * S2 5.6, 6.3: this skydeck's shortcut was in the Windows Start menu at the end of the server's
+   * start, so that the bar of a server that is gone can name it. Absent from a server before it.
+   */
+  shortcut?: boolean;
   nowNs: NsText;
 }
 export interface PongMessage {
@@ -495,6 +533,18 @@ export interface ShellPayload {
   rows: number;
   ownsSize: boolean;
 }
+/** S2 7.11: a watch of a session that runs in another terminal's tmux pane: never a row or a
+ *  number; its stream is attached by `id`, input to it is dropped. `target` is the tmux pane. */
+export interface WatchPayload {
+  id: string;
+  sessionId: string;
+  target: string;
+  /** `starting`, `running` or `reconnecting`. */
+  state: string;
+  cols: number;
+  rows: number;
+  ownsSize: boolean;
+}
 /** For the selected session only: what the resume card shows (S2 12.6), and what the header and
  *  the dialogs of stage D need (plan D6). */
 export interface SelectedPayload {
@@ -608,6 +658,8 @@ export interface ListMessage {
   /** Issue #199 (S2 7.10): the sessions' shells. The server always sends it; optional for the
    *  reader: absent (a scripted list of the test helpers, a server before #199) is none. */
   shells?: ShellPayload[];
+  /** S2 7.11: the watches. Optional for the reader: absent is none. */
+  watches?: WatchPayload[];
   selected: SelectedPayload | null;
   /** Known project directories, most recent first (S2 12.6, the new form). */
   dirs: string[];
@@ -632,9 +684,15 @@ export interface ListMessage {
    *  for the reader: absent (a scripted list of the test helpers) is false — the page holds no
    *  default of its own. */
   copyOnSelect?: boolean;
+  /** `window.oneLineHeader` as the running server uses it: the session's header is one line.
+   *  Absent is false. */
+  oneLineHeader?: boolean;
   /** How many status buttons config.json has (src/window/buttons.ts): the page asks for their
    *  state only when there are some. Absent is none. */
   statusButtons?: number;
+  /** How many panels the panels folder has (S2 7.12). Absent is none: the page then shows nothing
+   *  of panels. */
+  panels?: number;
   /** E13: the row of the session view.selected names, as the sections would carry it (its
    *  `stack` null), also when they leave it out; null when the view selects none or a session
    *  the view model does not list even with done ones shown. The page uses it only when its id
@@ -719,6 +777,8 @@ export interface SwitcherPayload {
   /** F41: the command `> tour` is offered (the same rule over `tour`). Absent, as from a server
    *  before F41, is false. */
   tour?: boolean;
+  /** The panels the command `> panel <name>` offers (S2 12.8). Absent is none. */
+  panels?: { name: string; title: string }[];
 }
 /** One session the banner offers (design 7.8's entry). */
 export interface BannerEntryPayload {
@@ -797,6 +857,47 @@ export interface ButtonView {
   notices: { seq: number; text: string }[];
 }
 
+/** What a panel is told of the session beside it (S2 7.12): no times, so that it changes only when
+ *  something did. */
+export interface PanelSession {
+  id: string;
+  title: string;
+  folder: string | null;
+  group: string | null;
+  state: 'working' | 'waiting' | 'running' | 'starting' | 'not-running';
+  prs: { url: string; number: number; title: string | null; state: string }[];
+}
+/** A panel as the list under `Panels` shows it. */
+export interface PanelView {
+  name: string;
+  title: string;
+  /** `new`: never turned on; `changed`: turned on once, as something else. */
+  state: 'new' | 'off' | 'on' | 'changed';
+  /** What `panel-on` sends back: the panel as it is shown here. */
+  rev: string;
+  /** The words of its program, a control character written out as `\u{1b}`; null without one. */
+  program: string[] | null;
+  /** `~/…` under the home. */
+  folder: string;
+  /** `owner/repo at 1a2b3c4`, or `owner/repo/folder at 1a2b3c4`; null for a folder skydeck did not fetch. */
+  from: string | null;
+  /** Why it cannot be turned on or opened, else null. */
+  problem: string | null;
+}
+/** To the page whose opening `run` it is: what its panel gets next. */
+export interface PanelMessage {
+  t: 'panel';
+  run: number;
+  /** The session beside it, null for none; absent: as it was. */
+  session?: PanelSession | null;
+  /** Lines of its program, each the text of one JSON value. */
+  lines?: string[];
+  /** Something was left out: one sentence. */
+  note?: string;
+  /** Its program ended, could not start or was ended: why, and its last lines of stderr. */
+  ended?: { text: string; lines: string[] };
+}
+
 /** `sessionId`: the session a successful resume or new started (plan A25), else null. */
 export interface ResultMessage {
   t: 'result';
@@ -812,14 +913,20 @@ export interface ResultMessage {
    *  was given up, nothing resumed; true: `ok` says whether the resume started it); absent for a
    *  refusal, when nothing was ended. */
   ended?: boolean;
-  /** F36, `settings`, `setting-set` and `setting-default` only, also with a refusal: the settings
-   *  screen as the file and the running server are now. Absent for every other kind. */
+  /** F36, `settings`, `setting-set`, `setting-default` and `shortcut-add` only, also with a
+   *  refusal: the settings screen as the file and the running server are now. Absent for every other kind. */
   settings?: SettingsPayload;
   /** F38, the four update kinds only (`update-check`, `update-look`, `update-apply`,
    *  `update-seen`), also with a refusal of `update-apply`: the state. Absent for every other kind. */
   update?: UpdatePayload;
   /** `buttons` only, with `ok`: the status buttons. */
   buttons?: ButtonView[];
+  /** `panels` only, with `ok`: the panels, by name. */
+  panels?: PanelView[];
+  /** `panel-open` only, with `ok`: the panel's page and its title, both just read. */
+  panel?: { html: string; title: string };
+  /** `panel-open` only, with its refusal: the panel is not turned on. */
+  panelOff?: true;
 }
 /** F36 (S2 12.13): a JSON value, as config.json holds one. */
 export type SettingValue =
@@ -862,6 +969,19 @@ export interface SettingPayload {
   pending: boolean;
   runningText: string | null;
 }
+/** Skydeck as an Edge app (S2 12.13): whether it is installed in the window's profile (null: that
+ *  cannot be told), and whether `window.appId` "off" keeps `skydeck window` from opening it. */
+export interface AppPayload {
+  installed: boolean | null;
+  off: boolean;
+}
+/** The shortcut in the Windows Start menu (S2 5.6, 12.13): none; this skydeck's; another skydeck's;
+ *  a file skydeck did not write (`foreign`); or it cannot be told or written (`cannot`). `why`: the
+ *  reason in skydeck's words, sanitised, for the last three; else null. */
+export interface ShortcutPayload {
+  state: 'none' | 'this' | 'other' | 'foreign' | 'cannot';
+  why: string | null;
+}
 /** F36: the settings screen. */
 export interface SettingsPayload {
   /** config.json's path (sanitised). */
@@ -874,6 +994,10 @@ export interface SettingsPayload {
    *  file that cannot be parsed, or a path that is not a regular file), sanitised; else null. */
   problem: string | null;
   settings: SettingPayload[];
+  /** For the row `skydeck as an app`; no id and no path, and nothing a page sends changes it. */
+  app: AppPayload;
+  /** For the same row, once the page is the app; null: the server cannot say. */
+  shortcut: ShortcutPayload | null;
 }
 /** A piece of a note's text (S2 16.5 "What an update brings"): as written, or a code run. */
 export interface TextRun {
@@ -1007,7 +1131,8 @@ export type ServerMessage =
   | NotifyMessage
   | SettingsMessage
   | UpdateMessage
-  | EnvHintMessage;
+  | EnvHintMessage
+  | PanelMessage;
 
 /** Output frames (S2 8.2.3): byte 1, the channel as 4-byte big-endian, the record's bytes.
  *  RangeError for a channel that is not a whole number 0–2³²−1. */
@@ -1036,6 +1161,8 @@ const DATA_LIMIT = 64 * 1024;
  *  bytes), stays under the WebSocket's message limit of 1 MiB. */
 const NOTE_LIMIT = 64 * 1024;
 const SIZE_MAX = 0xffff;
+/** One `skydeck.send` of a panel, as JSON text. */
+export const MAX_PANEL_LINE_BYTES = 16 * 1024;
 /** At most this many session ids in a restore, and flags in a new session (plan C 2.2, C3). */
 const LIST_LIMIT = 1000;
 const TERMINAL_ID = /^[0-9a-f]{12}$/;
@@ -1318,6 +1445,8 @@ const ACTS: Readonly<Record<string, Check>> = {
   // Issue #234 (S2 5.2): the bar of a changed startup file closed; no field: what is dismissed
   // is what the server shows.
   'env-hint-seen': object({ t: ANY, id: COUNT, kind: ANY }),
+  // S2 12.13: the wish alone; what is written, and where, is the server's.
+  'shortcut-add': object({ t: ANY, id: COUNT, kind: ANY }),
   // F37 (S2 12.9): a session of Open one place up or down.
   reorder: object({
     t: ANY,
@@ -1348,13 +1477,30 @@ const ACTS: Readonly<Record<string, Check>> = {
   'dismiss-carry-over': object({ t: ANY, id: COUNT, kind: ANY, sessionId: SESSION }),
   // Issue #199 (S2 15.1): a terminal and a first size, nothing else: what runs is the server's.
   shell: object({ t: ANY, id: COUNT, kind: ANY, term: TERM, cols: SIZE, rows: SIZE }),
+  watch: object({ t: ANY, id: COUNT, kind: ANY, sessionId: SESSION }),
+  unwatch: object({ t: ANY, id: COUNT, kind: ANY, term: TERM }),
   buttons: object({ t: ANY, id: COUNT, kind: ANY }),
   'button-action': object({ t: ANY, id: COUNT, kind: ANY, index: wholeNumber(0, 3), action: TEXT }),
+  // S2 7.12, 15.1: a panel by its folder's name; its program is the server's to read.
+  panels: object({ t: ANY, id: COUNT, kind: ANY }),
+  'panel-on': object({
+    t: ANY,
+    id: COUNT,
+    kind: ANY,
+    name: TEXT,
+    rev: matching(/^[0-9a-f]{16}$/),
+  }),
+  'panel-off': object({ t: ANY, id: COUNT, kind: ANY, name: TEXT }),
+  'panel-open': object({ t: ANY, id: COUNT, kind: ANY, name: TEXT, run: COUNT }),
+  'panel-close': object({ t: ANY, id: COUNT, kind: ANY, run: COUNT }),
 };
 
 const INPUT_SHAPE = object({ t: ANY, term: TERM, data: STRING, binary: TRUE }, ['binary']);
 const TEXT_DATA = text(DATA_LIMIT);
 const BYTE_DATA = bytes(DATA_LIMIT);
+const PANEL_TEXT = text(MAX_PANEL_LINE_BYTES);
+const PANEL_LINE: Check = (value, where) =>
+  PANEL_TEXT(value, where) ?? (parseJson(value as string).ok ? null : `${where}: wrong value`);
 
 const MESSAGES: Readonly<Record<string, Check>> = {
   hello: object({
@@ -1410,6 +1556,8 @@ const MESSAGES: Readonly<Record<string, Check>> = {
   },
   // Follow-up F13.
   theme: object({ t: ANY, theme: THEME }),
+  'panel-in': object({ t: ANY, run: COUNT, line: PANEL_LINE }),
+  'panel-got': object({ t: ANY, run: COUNT }),
 };
 
 function parseJson(text: string): { ok: true; value: unknown } | { ok: false } {
@@ -1468,6 +1616,17 @@ export interface StatusAnswer {
     state: string;
     sessionId: string | null;
     pid: number | null;
+    /** What it was opened for (S2 7.5): the session id (known before that session reports), the
+     *  label and directory as given, when, and whether it is past its time without a report.
+     *  Absent: a server of an older build. */
+    opened?: {
+      sessionId: string;
+      kind: 'resume' | 'new';
+      label: string | null;
+      dir: string;
+      openedNs: NsText;
+      notReported: boolean;
+    };
   }[];
   keepAlive: KeepAlivePayload;
   python: { found: boolean; version: string | null };
@@ -1509,6 +1668,9 @@ export interface NewRequest {
   label: string | null;
   group: string | null;
   flags: string[];
+  /** S2 11.4: the command's own process, sent only when it runs inside Claude Code; the server
+   *  finds the session it belongs to by it. */
+  caller?: { pid: number; procStart: number };
 }
 /** `POST /resume` (plan C3): a session id; issue #188: `flags`, the words after `--` as given (no
  *  splitting), as `/new`'s, only when the command was given `--` (absent: a plain resume). */
@@ -1522,10 +1684,16 @@ export interface RestoreRequest {
   sessionIds: string[];
   all: boolean;
 }
+/** `POST /end-watches` (S2 7.11, 8.3): `ended`, how many watches it ended. */
+export interface EndWatchesAnswer {
+  ok: true;
+  ended: number;
+}
 export type ControlRequest =
   | { route: 'ping' }
   | { route: 'status' }
   | { route: 'shutdown' }
+  | { route: 'end-watches' }
   | { route: 'token'; seconds: 30 | 600 }
   | { route: 'token-state'; id: string }
   | { route: 'token-drop'; id: string }
@@ -1590,28 +1758,32 @@ function jsonBody(
   };
 }
 
-const SHUTDOWN_JSON = jsonBody({}, () => ({ route: 'shutdown' }));
+/** A `POST` that needs no body: the empty one, or `{}`. */
+function emptyOrJson(request: ControlRequest): (body: string) => ControlResult {
+  const json = jsonBody({}, () => request);
+  return (body) => (body === '' ? { ok: true, value: request } : json(body));
+}
 
 /** `claude` flags as words (`/new`'s, and issue #188's `/resume`'s): at most LIST_LIMIT, each well
  *  formed without NUL. */
 const FLAG_WORDS = list(noNul(WELL_FORMED), false, false);
 /** `POST /new`'s fields (plan C3): the directory a path without NUL, the label and the group text
- *  or null, at most LIST_LIMIT flags, each well formed without NUL. */
+ *  or null, at most LIST_LIMIT flags, each well formed without NUL; `caller` may be absent. */
 const NEW_FIELDS: Record<string, Check> = {
   dir: noNul(PATH),
   label: nullable(TEXT),
   group: nullable(TEXT),
   flags: FLAG_WORDS,
+  caller: object({ pid: wholeNumber(1, Number.MAX_SAFE_INTEGER), procStart: COUNT }),
 };
 
 const ROUTES: Readonly<Record<string, Readonly<Record<string, (body: string) => ControlResult>>>> =
   {
     '/ping': { GET: noBody({ route: 'ping' }) },
     '/status': { GET: noBody({ route: 'status' }) },
-    '/shutdown': {
-      POST: (body) =>
-        body === '' ? { ok: true, value: { route: 'shutdown' } } : SHUTDOWN_JSON(body),
-    },
+    '/shutdown': { POST: emptyOrJson({ route: 'shutdown' }) },
+    // S2 7.11: what `skydeck window --stop` and `uninstall` send right before `/shutdown`.
+    '/end-watches': { POST: emptyOrJson({ route: 'end-watches' }) },
     '/token': {
       POST: jsonBody({ seconds: SECONDS }, (body) => ({
         route: 'token',
@@ -1638,13 +1810,20 @@ const ROUTES: Readonly<Record<string, Readonly<Record<string, (body: string) => 
       ),
     },
     '/new': {
-      POST: jsonBody(NEW_FIELDS, (body) => ({
-        route: 'new',
-        dir: body['dir'] as string,
-        label: body['label'] as string | null,
-        group: body['group'] as string | null,
-        flags: body['flags'] as string[],
-      })),
+      POST: jsonBody(
+        NEW_FIELDS,
+        (body) => ({
+          route: 'new',
+          dir: body['dir'] as string,
+          label: body['label'] as string | null,
+          group: body['group'] as string | null,
+          flags: body['flags'] as string[],
+          ...(Object.hasOwn(body, 'caller')
+            ? { caller: body['caller'] as { pid: number; procStart: number } }
+            : {}),
+        }),
+        ['caller'],
+      ),
     },
     '/restore': {
       POST: jsonBody({ sessionIds: SESSION_IDS, all: BOOLEAN }, (body) => ({
@@ -1666,7 +1845,7 @@ const ROUTES: Readonly<Record<string, Readonly<Record<string, (body: string) => 
  * Method, path and JSON body to a request; an unknown field or route is { ok: false, kind }.
  * A kind that starts with `route` means that no route matches the method and path; one that
  * starts with `body` means a bad body (stage C's bodies with plan C3's limits). A request without a
- * body (`GET`, and `POST /shutdown`, which also takes `{}`) has the empty body. Never throws.
+ * body (`GET`, and `POST /shutdown` and `/end-watches`, which also take `{}`) has the empty body. Never throws.
  */
 export function parseControlRequest(
   method: string,

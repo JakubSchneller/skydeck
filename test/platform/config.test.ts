@@ -43,10 +43,12 @@ describe('loadConfig', () => {
       port: 47613,
       edge: '/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
       profileDir: null,
+      appId: null,
       keepAlive: 'wsl',
       links: 'default',
       updateCheck: 'hourly',
       copyOnSelect: true,
+      oneLineHeader: false,
       webAddresses: 'links',
       envHint: 'on',
       sessionHint: 'on',
@@ -66,9 +68,11 @@ describe('loadConfig', () => {
         port: 1,
         edge: '/opt/edge',
         profileDir: 'D:\\skydeck\\edge',
+        appId: 'abcdefghijklmnopabcdefghijklmnop',
         keepAlive: 'off',
         links: 'edge',
         updateCheck: 'off',
+        oneLineHeader: true,
         copyOnSelect: false,
         webAddresses: 'text',
         envHint: 'off',
@@ -80,9 +84,11 @@ describe('loadConfig', () => {
       port: 1,
       edge: '/opt/edge',
       profileDir: 'D:\\skydeck\\edge',
+      appId: 'abcdefghijklmnopabcdefghijklmnop',
       keepAlive: 'off',
       links: 'edge',
       updateCheck: 'off',
+      oneLineHeader: true,
       copyOnSelect: false,
       webAddresses: 'text',
       envHint: 'off',
@@ -91,6 +97,8 @@ describe('loadConfig', () => {
     assert.equal(parseConfig('{"window":{"port":65535}}', 'x').window.port, 65535);
     assert.equal(parseConfig('{"window":{"profileDir":"c:\\\\"}}', 'x').window.profileDir, 'c:\\');
     assert.equal(parseConfig('{"window":{"profileDir":null}}', 'x').window.profileDir, null);
+    assert.equal(parseConfig('{"window":{"appId":"off"}}', 'x').window.appId, 'off');
+    assert.equal(parseConfig('{"window":{"appId":null}}', 'x').window.appId, null);
   });
 
   test('window.links is "default" unless set, and takes "default" or "edge" (S2 9.6, 16.4)', () => {
@@ -296,6 +304,12 @@ describe('loadConfig', () => {
     ['{"window":{"profileDir":"C:"}}', 'window.profileDir'],
     ['{"window":{"profileDir":"C:/x"}}', 'window.profileDir'],
     ['{"window":{"profileDir":3}}', 'window.profileDir'],
+    ['{"window":{"appId":"mdnijgbgmkckcefloeocankncokdili"}}', 'window.appId'],
+    ['{"window":{"appId":"qdnijgbgmkckcefloeocankncokdilia"}}', 'window.appId'],
+    ['{"window":{"appId":""}}', 'window.appId'],
+    ['{"window":{"appId":"OFF"}}', 'window.appId'],
+    ['{"window":{"appId":"mdnijgbgmkckcefloeocankncokdiliaoff"}}', 'window.appId'],
+    ['{"window":{"appId":1}}', 'window.appId'],
     ['{"window":{"keepAlive":"on"}}', 'window.keepAlive'],
     ['{"window":{"keepAlive":false}}', 'window.keepAlive'],
     ['{"window":{"links":"chrome"}}', 'window.links'],
@@ -368,10 +382,12 @@ describe('parseConfig', () => {
         port: 47613,
         edge: '/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
         profileDir: null,
+        appId: null,
         keepAlive: 'wsl',
         links: 'default',
         updateCheck: 'hourly',
         copyOnSelect: true,
+        oneLineHeader: false,
         webAddresses: 'links',
         envHint: 'on',
         sessionHint: 'on',

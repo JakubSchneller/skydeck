@@ -14,6 +14,9 @@
 // the server uses another value, which, in the control's words (`… still on until then`).
 // A file that cannot be used is named at the top; the server refuses every change until mended.
 //
+// The group The window ends with the row `skydeck as an app` (web/install.js), which saves no setting:
+// it is drawn with the server's screen, and never makes the group appear by itself.
+//
 // Then the closed section `Advanced (N more settings)`, closed again at each opening: every other
 // setting of the server's table as F36 showed them, the file's path and where its copy is kept on
 // top — its name as in the file, its meaning, its value in a control that fits its type (a number
@@ -46,6 +49,7 @@
 /** @import { ResultMessage, SettingPayload, SettingsPayload, UpdatePayload } from '../src/window/protocol.ts' */
 /** @import { ThemeState } from './theme.js' */
 /** @import { KeyEntry, LocalEntry, ShortGroup } from './settings-short.js' */
+/** @import { createInstall } from './install.js' */
 import { SHORT, SHORT_KEYS } from './settings-short.js';
 import {
   advancedText,
@@ -72,6 +76,7 @@ import { settingsLines, UPDATE_TEXTS } from './update-text.js';
  * @property {(text: string) => void} say  the key bar's message: the refusal of a short text saved
  *   as the dialog closed (`Close`), whose words the dialog no longer shows
  * @property {ThemeState} theme  the Appearance group's mode and colour theme
+ * @property {ReturnType<typeof createInstall>} install  the row `skydeck as an app`
  * @property {() => Promise<ResultMessage>} checkNow F38: `act update-check`
  * @property {() => string} now F38: the server's time now (ns, decimal; '' when not known)
  */
@@ -456,7 +461,19 @@ export function createSettingsDialog(root, deps) {
     section.setAttribute('aria-labelledby', title.id);
     section.append(title);
     for (const entry of group.entries) {
-      section.append('key' in entry ? makeShort(entry) : makeLocal(entry));
+      section.append(
+        'key' in entry
+          ? makeShort(entry)
+          : 'local' in entry
+            ? makeLocal(entry)
+            : deps.install.row(entry.label, {
+                act: deps.act,
+                say: deps.say,
+                shown: () => shown,
+                // Without scrolling, so that the row's words stay in sight.
+                lost: () => (focusable()[0] ?? box).focus({ preventScroll: true }),
+              }),
+      );
     }
     // A group's extra block is made here, after its settings, and appended to `section` (F38:
     // Updates' check for a newer skydeck); a group that has one is shown from the start.
@@ -464,7 +481,7 @@ export function createSettingsDialog(root, deps) {
     if (extra !== undefined) section.append(extra);
     const keys = group.entries.flatMap((entry) => ('key' in entry ? [entry.key] : []));
     // Shown from the start: a group of the page's own choices, or one with an extra block.
-    const always = group.entries.some((entry) => !('key' in entry)) || extra !== undefined;
+    const always = group.entries.some((entry) => 'local' in entry) || extra !== undefined;
     section.hidden = !always;
     shortGroups.push({ section, always, keys });
     return section;
@@ -647,6 +664,7 @@ export function createSettingsDialog(root, deps) {
     setText(problemText, payload.problem ?? '');
     status.hidden = true;
     drawShort(payload, redraw);
+    deps.install.update(payload);
 
     setText(filePath, payload.path);
     setText(copyPath, payload.backup);
@@ -907,6 +925,7 @@ export function createSettingsDialog(root, deps) {
       setText(status, SETTINGS_TEXTS.reading);
       drawLocal();
       drawUpdates();
+      deps.install.opened();
       root.hidden = false;
       box.scrollTop = 0;
       // The short screen's first choice is the page's own, drawn already: the keyboard starts there.

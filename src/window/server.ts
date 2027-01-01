@@ -38,6 +38,7 @@ import { createButtons } from './buttons.ts';
 import { createCarryOver } from './carry-over.ts';
 import { controlHandler } from './control.ts';
 import { openLink } from './edge.ts';
+import { appPayload } from './edge-app.ts';
 import { environmentTakenAt, serverEnvironment } from './env.ts';
 import { digestEnvironment } from './env-compare.ts';
 import { createEnvHint } from './env-hint.ts';
@@ -46,6 +47,7 @@ import type { KeeperHello } from './frames.ts';
 import type { ActionHandler, SlotHold, TerminalHub } from './hub.ts';
 import { createInteropFrom, probeSocket } from './interop.ts';
 import { createKeepAlive } from './keepalive.ts';
+import { createLead } from './lead.ts';
 import { createLaunches } from './launches.ts';
 import type { Launched } from './launches.ts';
 import { rotateLog, serverLog } from './log.ts';
@@ -54,6 +56,7 @@ import { createPageMark } from './page-mark.ts';
 import { createPages } from './pages.ts';
 import type { PageState, Pages } from './pages.ts';
 import { formatPidLine, parsePidLine } from './pidline.ts';
+import { createPanels, panelSession } from './panels.ts';
 import { createPrFetches } from './pr-fetches.ts';
 import { createTicketFetches } from './ticket-fetches.ts';
 import type {
@@ -81,6 +84,7 @@ import type { RuntimeFiles, ServerJson } from './runtime.ts';
 import { createSeen } from './seen.ts';
 import { createSettings } from './settings.ts';
 import { createShells, ENDED_AT_ONCE_MS } from './shells.ts';
+import { addShortcut, hasShortcut, shortcutPayload } from './shortcut.ts';
 import type { Seen } from './seen.ts';
 import { selectedPayload } from './selected.ts';
 import { decideFoundKeeper } from './starts.ts';
@@ -101,9 +105,10 @@ import type { Registry } from './terminals.ts';
 import { createTick } from './tick.ts';
 import { createUpdates } from './updates.ts';
 import type { Tick } from './tick.ts';
+import { createWatches } from './watches.ts';
 import { buildListMessage, keptNow, openRows } from './view/build.ts';
 import { withoutUnread } from './view/attention.ts';
-import { restoreOffer } from './view/search/switcher.ts';
+import { panelCommands, restoreOffer } from './view/search/switcher.ts';
 import { windowTerminal } from './window-terminal.ts';
 import { loadXterm } from './xterm.ts';
 
@@ -131,6 +136,9 @@ export interface ServerOptions {
   /** Issue #234, a seam for tests: the wait between two looks of the environment hint by the tick
    *  (`EVERY_MS`, a minute, when absent). `serve` never sets it. */
   envHintEveryMs?: number;
+  /** A seam for tests: how long a session started with `new` may stay unreported before its row
+   *  needs the user (`NEW_QUIET_MS` when absent). `serve` never sets it. */
+  newQuietMs?: number;
 }
 
 export interface RunningServer {
@@ -649,6 +657,20 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
       stopping: () => stopBegun,
       endedAtOnceMs: options.shellEndedAtOnceMs ?? ENDED_AT_ONCE_MS,
     });
+    // S2 7.11: a read-only watch of a session in another terminal's tmux pane.
+    const watches = createWatches({
+      registry: created,
+      files,
+      platform,
+      serverEnv: environment.env,
+      coreSoft: environment.coreSoft,
+      build,
+      log,
+      stopping: () => stopBegun,
+      endedAtOnceMs: options.shellEndedAtOnceMs ?? ENDED_AT_ONCE_MS,
+      elsewhere: () => tick?.elsewhere() ?? new Map(),
+      firstSize: () => pages.lastFocused()?.area ?? DEFAULT_SIZE,
+    });
     // Plan D7, D8: an edit shows in every window at once; the pull-request fetches the window asks
     // for run in the background, one at a time, aborted by the stop.
     const stopPrs = new AbortController();
@@ -666,7 +688,15 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
       log,
     });
     // F36 (S2 12.13): the settings screen; one per server, whose first change keeps the copy.
-    const settings = createSettings({ deck, log });
+    const settings = createSettings({
+      deck,
+      log,
+      app: (window) => appPayload(platform, window, boundPort),
+      shortcut: {
+        look: (window) => shortcutPayload(platform, window),
+        add: (window) => addShortcut(platform, window),
+      },
+    });
     // F40 (design 7.1): the carry over after `/clear`. The mark of the first start is tried here,
     // before the first tick, so that a `/clear` typed while the server starts is from after it; a
     // try that fails is made again by the tick.
@@ -850,6 +880,19 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
       log: quietLog,
     });
     const stopButtons: (() => void)[] = [];
+    // S2 7.12: the panels; a program runs only for a page that has one open.
+    const panels = createPanels({
+      files: fs,
+      store: deck.store,
+      pipes: platform.pipes,
+      clock,
+      dir: deck.places.panelsDir,
+      homeDir: platform.homeDir,
+      uid: platform.uid,
+      env: environment.env,
+      send: (pageId, message) => pages.panel(pageId, message),
+      log: quietLog,
+    });
     const acting = createActions({
       deck,
       hub: created,
@@ -883,7 +926,9 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
         attending.attention.clearUnread(sessionId);
       },
       shells,
+      watches,
       buttons,
+      panels,
     });
     // Plan C7, S2 8.2.6: what a terminal the server opens for a command or a restore starts at —
     // the area the page that had focus last reported, read when the terminal is opened.
@@ -896,6 +941,15 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
       deck,
       hub: created,
       terminalFor,
+      log: (line) => {
+        quietLog(`server.sock ${line}`);
+      },
+    });
+    // S2 11.4: a `POST /new` that a session of the window asked for, within its limits.
+    const lead = createLead({
+      deck,
+      hub: created,
+      launches: sockLaunches,
       log: (line) => {
         quietLog(`server.sock ${line}`);
       },
@@ -984,6 +1038,8 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
         ...message.sections.flatMap((section) => section.rows.map((r) => r.id)),
         ...(message.selectedRow?.terminal == null ? [] : [message.selectedRow.id]),
       ]);
+      panels.session(page.id, panelSession(message.selectedRow ?? null));
+      const panelCount = panels.count();
       const list: ListMessage = {
         ...message,
         // Plan C9: the view model's banner for the tick's rows — the array itself (its cache).
@@ -993,7 +1049,9 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
         // Issue #184: the value the running server uses (AT ONCE: a change in the settings screen
         // is put into deck.config, and its `changed()` sends every page its next list).
         copyOnSelect: deck.config.window.copyOnSelect,
+        oneLineHeader: deck.config.window.oneLineHeader,
         statusButtons: deck.config.buttons.length,
+        ...(panelCount === 0 ? {} : { panels: panelCount }),
         terminals: message.terminals.map((term) => ({ ...term, ownsSize: false })),
         // Issue #199: the sessions' shells, never rows or terminals of the list.
         shells: created.shells().map((shell) => ({
@@ -1004,10 +1062,21 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
           rows: shell.rows,
           ownsSize: false,
         })),
+        watches: created.watches().map((watch) => ({
+          id: watch.id,
+          sessionId: watch.sessionId,
+          target: sanitize(watch.target),
+          state: watch.state,
+          cols: watch.cols,
+          rows: watch.rows,
+          ownsSize: false,
+        })),
       };
       // Plan E12 (task 98): stage C's offer in the switcher, from the banner just put on the list.
       if (list.switcher && typeof view.switcher === 'string') {
         list.switcher.restore = restoreOffer(view.switcher, list.banner);
+        const offered = panelCommands(view.switcher, panels.listed());
+        if (offered.length > 0) list.switcher.panels = offered;
       }
       return list;
     };
@@ -1017,6 +1086,8 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
     // (S2 8.2.1), and the page tries again. (If that tick's refresh failed, the first list comes
     // with the next one; the registry is complete either way.)
     let ready = false;
+    /** S2 6.3: looked at once, at the end of the start: no poll of the Windows drive for a line. */
+    let shortcut = false;
     // Plan C4: from the first line of the orderly stop the launch routes answer 503 'stopping'.
     let stopBegun = false;
     /** Plan C20: the end of the start on the clock that cannot step (null while it starts). */
@@ -1047,6 +1118,7 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
         bootId: own.bootId,
         version: pkg.version,
         keepAlive: keepAlive.state(),
+        shortcut,
         nowNs: String(clock.nowNs()),
       }),
       listFor,
@@ -1058,6 +1130,7 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
       colours: (theme) => {
         themeFile.report(theme);
       },
+      panels,
     });
     created.onChange(() => {
       fillFreedNumbers('change'); // #189: a number this change freed goes to one that waits first
@@ -1099,6 +1172,7 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
       keepersLog,
       log,
       afterRefresh: () => {
+        watches.settle();
         slotsReady = true;
         parkedNow(); // F44: first, after the mapping set each terminal's session; it never throws
         pageMark.update(pages.count()); // plan C20; it never throws
@@ -1106,6 +1180,7 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
         created.flushSlots(); // F37: a write of the moved slots that failed; it never throws
         fillFreedNumbers('refresh'); // #189: before the freeze, which then keeps the rows there
         tookOpen(true); // F42: the kept order and the restore's order take Open; it never throws
+        panels.scan(); // S2 7.12; it never throws
       },
       // F44: an act's write (reloadNow) sets the numbers before the lists go out; it never throws.
       afterReload: parkedNow,
@@ -1115,6 +1190,7 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
       updates,
       envHint,
       carryOver,
+      ...(options.newQuietMs === undefined ? {} : { newQuietMs: options.newQuietMs }),
     });
     tick = startedTick;
 
@@ -1197,6 +1273,14 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
                 state: term.state,
                 sessionId: term.sessionId,
                 pid: term.program?.pid ?? null,
+                opened: {
+                  sessionId: term.expectedSessionId,
+                  kind: term.kind,
+                  label: term.label,
+                  dir: term.dir,
+                  openedNs: String(term.openedNs),
+                  notReported: term.notReported,
+                },
               })),
               keepAlive: keepAlive.state(),
               python,
@@ -1222,7 +1306,11 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
               resume: (sessionId, flags) =>
                 launchFor('resume', () => sockLaunches.resume(sessionId, firstSize(), flags)),
               newSession: (request) =>
-                launchFor('new', () => sockLaunches.newSession(request, firstSize())),
+                launchFor('new', () =>
+                  request.caller === undefined
+                    ? sockLaunches.newSession(request, firstSize())
+                    : lead.start(request, firstSize()),
+                ),
               restore: (request, write, closed) => {
                 const started = restorer.start(request, write, closed);
                 return started.ok ? started.done : Promise.resolve();
@@ -1231,6 +1319,7 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
             launchState: () => (stopBegun ? 'stopping' : ready ? null : 'starting'),
             // Issue #235: the copy every session gets, as names and keyed hashes; fixed above.
             envDigest: (key) => digestEnvironment(environment.env, key),
+            endWatches: () => watches.endAll(),
           }),
         },
       );
@@ -1243,6 +1332,7 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
 
     // The keepers left running (S2 7.3): each found screen is rebuilt; it always settles.
     const found = await created.rediscover();
+    watches.found(); // S2 7.11: `POST /end-watches` can come while they are looked for
     if (found.length > 0) log(`server: ${found.length} terminal(s) found`);
     try {
       await interop.refresh(); // before the first keep-alive check (task 19)
@@ -1275,6 +1365,7 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
       log('server: stopping');
       for (const stopButton of stopButtons) stopButton();
       buttons.stop();
+      panels.stop();
       // Plan C20 (ruled 13:28Z): the mark once more as the pages are, before they are told bye —
       // a page that connected since the last refresh is recorded, one that went is not; a write
       // that fails is logged by kind. A server that dies leaves it as its last refresh did.
@@ -1325,6 +1416,7 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
     } catch (error) {
       log(`carry-over: the answers were not swept (${failureKind(error)})`);
     }
+    shortcut = hasShortcut(platform, deck.config.window); // it never throws
     log(`server: ${serverId} listening on 127.0.0.1:${boundPort} (build ${build})`);
     startDoneNs = clock.monotonicNs();
     ready = true;

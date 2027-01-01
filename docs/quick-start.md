@@ -118,8 +118,8 @@ title bar counts the sessions in each state.
 Click a session under Open. Its terminal shows on the right, and what you type goes to Claude
 Code. Text you select there with the mouse is copied when you let go of the button, and
 Ctrl+Shift+C copies too (Ctrl+C interrupts Claude Code, as always); Ctrl+V pastes text. A session
-that runs in another terminal cannot be shown here: once you `/exit` it there, you can resume it in
-the window.
+that runs in another terminal cannot be typed into here; when it runs in tmux, `Watch (read-only)`
+shows it. Once you `/exit` it there, you can resume it in the window.
 
 ### Run a command beside a session
 
@@ -148,7 +148,7 @@ anything.
 
 Select the session. With the keyboard in the list, press `l` for its label, `g` for its group and
 `n` for its note. Or use the session's header, at the top of the right side: click the title, the
-✎ beside the group (**+ group** when it has none), or **Note**. Enter saves (in a note,
+✎ beside the group (**+G** when it has none), or **Note**. Enter saves (in a note,
 Ctrl+Enter), Esc closes; an empty field clears the label or the group.
 
 The label is shown as the session's title, and Claude Code gets it as the session's name at its
@@ -183,7 +183,7 @@ for 5 seconds. Send it a prompt and it comes back under Open by itself; `k` on i
 ### Attach a pull request and a ticket
 
 The pull requests a session touched are attached by themselves. To attach one yourself, press `p` in
-the list (`Focus: list`; or **+ PR**, or **Pull requests**, in the header), paste its whole link,
+the list (`Focus: list`; or **+ PR**, or **PRs**, in the header), paste its whole link,
 such as `https://github.com/example/shop/pull/42`, and press **Attach**. The chip shows the status,
 read with `gh`: `PR · failing`, `PR · review`, `PR · approved` and so on.
 
@@ -230,6 +230,13 @@ another row for 1.5 seconds or type into it. Staying on it, or reloading the win
 mark. `e` again (or **Read**) takes it away; on a session that finished or ended unexpectedly, `e`
 marks it read.
 
+### Put a panel of your own beside the terminal
+
+Ask Claude in any session, for example: `Make me a skydeck panel that shows the failing tests of the
+session's folder. Read ~/skydeck/docs/panels.md first.` Then click **Panels** in the title bar, which
+appears with the first panel, read which program it will run, and click **Turn on and open**. That
+program runs with your rights, so turn on only what you trust. [panels.md](panels.md) has the rest.
+
 ## After a restart of the PC or of WSL
 
 A restart ends every session that was running. Afterwards, open a WSL terminal and run
@@ -272,6 +279,7 @@ there).
   session and mark done** for a session running in the window).
 - **ticket**: one link per session, to its ticket, which can show the ticket's status.
 - **pull-request chip**: the status of a session's open pull requests, read with `gh`.
+- **panel**: a small page of your own, or one from GitHub, beside the terminal.
 - **restore**: bringing back, after a restart, the sessions that were open before it.
 
 ## When something looks wrong

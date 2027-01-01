@@ -71,11 +71,15 @@
 // this page shows it; the session terminals' exits and re-attach queue stay their own. The split
 // of the terminal area between the two, its bar and the remembered height are web/shell-panel.js's.
 //
+// The panels (S2 7.12, 12.6) are web/panels.js's: this file gives them the list's count, the
+// server's `panel` messages, the connection's state and the colours. While a panel has the keyboard
+// the key bar says so (`showFocus`), and the window's own keys come from its frame (`panelKey`).
+//
 // Order at load (S2 8.2.2): the launch token leaves the address first, before anything can open a
 // connection; then the stored key is read; then the connection opens.
 
-/** @import { ClosedBlock, EnvHintPayload, ExitMessage, ListMessage, ResultMessage, RowPayload, SearchChip, SectionPayload, ServerMessage, ShellPayload, SwitchItem, TerminalPayload, WelcomeMessage } from '../src/window/protocol.ts' */
-/** @import { EditWhat, ListAction, WindowChord, Zone } from './keys.js' */
+/** @import { ClosedBlock, EnvHintPayload, ExitMessage, ListMessage, ResultMessage, RowPayload, SearchChip, SectionPayload, ServerMessage, ShellPayload, SwitchItem, TerminalPayload, WatchPayload, WelcomeMessage } from '../src/window/protocol.ts' */
+/** @import { EditWhat, KeyLike, ListAction, WindowChord, Zone } from './keys.js' */
 /** @import { Change } from './connection.js' */
 /** @import { Pane } from './pane.js' */
 import { nextNeeding, UNREAD_TEXTS, unreadAct, windowTitle } from './attention-text.js';
@@ -91,12 +95,15 @@ import { createEndDialog } from './end-dialog.js';
 import { asksFirst, asksPark, cannotEndText, END_TEXTS, textsOf } from './end-text.js';
 import { serverNow } from './format.js';
 import { createHelp } from './help.js';
+import { createInstall } from './install.js';
 import { cancels, listKey, switcherKey, windowChord } from './keys.js';
 import { createList } from './list.js';
 import { holdsNoSession } from './list-text.js';
 import { createListWidth } from './list-width.js';
 import { newFormDefaults } from './new-form-text.js';
 import { createNotifications } from './notify.js';
+import { createPanels } from './panels.js';
+import { createPanelWidth } from './panel-width.js';
 import { blockInfo, movedMru, movedWith, paneFor, sessionRow } from './pane.js';
 import { createRestartDialog } from './restart-dialog.js';
 import { ACTION_LOST, noRestartText, offersRestart } from './restart-text.js';
@@ -114,6 +121,7 @@ import { createToast } from './toast.js';
 import { createUpdateDialog } from './update.js';
 import { awayParts, resultText, showsNotice, UPDATE_TEXTS } from './update-text.js';
 import { hintParts } from './env-hint-text.js';
+import { wholeTexts } from './whole-texts.js';
 
 // S2 8.2.2: before anything else.
 let token = takeToken();
@@ -166,6 +174,7 @@ const dom = {
   shell: byId('shell'),
   focusZone: byId('focus-zone'),
   keyMessage: byId('key-message'),
+  panel: byId('panel'),
   help: byId('help'),
   editor: byId('editor'),
   endDialog: byId('end-dialog'),
@@ -194,9 +203,13 @@ const assetVersion =
 const windowId = Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) =>
   byte.toString(16).padStart(2, '0'),
 ).join('');
-/** S2 5.1 `--print-url`: in a normal tab the browser keeps some chords, so the key bar says more. */
-const inTab = !matchMedia('(display-mode: standalone)').matches;
+/** S2 5.1 `--print-url`: in a normal tab the browser keeps some chords, so the key bar says more.
+ *  The installed app with one title bar (12.12) is in a mode of its own, no longer `standalone`. */
+const overlay = matchMedia('(display-mode: window-controls-overlay)');
+const inTab = !overlay.matches && !matchMedia('(display-mode: standalone)').matches;
 document.documentElement.dataset.display = inTab ? 'tab' : 'app';
+/** Edge's offer to install the page as an app, listened for from the start (S2 12.13). */
+const install = createInstall({ inTab, overlay });
 
 const state = {
   /** @type {ListMessage | null} */
@@ -260,6 +273,8 @@ const state = {
   waitingSnap: null,
   /** The first list after a welcome starts the re-attach. */
   welcomed: false,
+  /** The last welcome's word: skydeck's shortcut is in the Start menu (S2 6.3's bar names it). */
+  shortcut: false,
   /**
    * Issue #199: the ids of the shells this page shows (its panel is drawn while its terminal is
    * the pane's); in memory only, empty at a load.
@@ -454,6 +469,7 @@ const cards = createCards(dom.cards, {
   unreadAnswered: (sessionId) => state.unreadAnswered.get(sessionId) ?? null,
   // Issue #199: the header's Shell is the header's own session's, which the pane shows.
   shell: () => pressShell(true, true),
+  keepKeyboard: () => keepKeyboard(),
   say: (text) => say(text),
   watchFavourites: (listener) => {
     favouritesListener = listener;
@@ -462,6 +478,7 @@ const cards = createCards(dom.cards, {
 });
 // F41: the help's `Take the tour` passes the gate of a window chord, as the gear does.
 const help = createHelp(dom.help, {
+  panels: () => panels.any(),
   tour: () => {
     if (windowChordGate('tour')) {
       openTour();
@@ -472,6 +489,32 @@ const toast = createToast(dom.toast);
 const statusButtons = createStatusButtons(dom.switchButton, {
   act: (action) => act(action),
   tell: (text) => toast.show(text, null),
+});
+// The panels (S2 7.12, 12.6): the title bar's `Panels`, its list, and the one open panel.
+const panels = createPanels(
+  {
+    button: byId('panels-button'),
+    main: /** @type {HTMLElement} */ (document.querySelector('.main')),
+    bar: byId('panel-bar'),
+    panel: dom.panel,
+  },
+  {
+    act: (action) => act(action),
+    send: (message) => send(message),
+    openLink: (url) => viewDeps.openLink(url),
+    dark: () => getComputedStyle(document.documentElement).colorScheme === 'dark',
+    windowId,
+    say: (text) => say(text),
+    key: (key) => panelKey(key),
+    keyboardMoved: () => showFocus(),
+    keepKeyboard: () => keepKeyboard(),
+    giveKeyboard: () => giveKeyboard(),
+  },
+);
+createPanelWidth(byId('panel-bar'), {
+  panel: dom.panel,
+  list: dom.listZone,
+  blocked: () => modal(),
 });
 const editor = createEditor(dom.editor, {
   act: (action) => act(action),
@@ -499,7 +542,7 @@ const ender = createEndDialog(dom.endDialog, {
   closed: (choice) => enderClosed(choice),
   // The keys the page acts on while a dialog is shown, which the dialog "Park" leaves to it: its
   // window chords (refused with `close the dialog first (Esc)`, or the help's) and reload keys.
-  pageKey: (event) => windowChord(event, state.zone) !== null || listKey(event)?.kind === 'reload',
+  pageKey: (event) => chordAt(event) !== null || listKey(event)?.kind === 'reload',
 });
 /** Issue #166: the favourites' listener a form had when the dialog "Restart" took it. */
 let favouritesBefore = /** @type {((favourites: string[]) => void) | null} */ (null);
@@ -530,6 +573,7 @@ const restarter = createRestartDialog(dom.restartDialog, {
 const pageTheme = createTheme({
   changed: () => {
     send({ t: 'theme', theme: theme() });
+    panels.theme();
   },
 });
 // F36: the settings screen (web/settings.js).
@@ -538,6 +582,7 @@ const settingsDialog = createSettingsDialog(dom.settings, {
   closed: () => settingsClosed(),
   say: (text) => say(text),
   theme: pageTheme,
+  install,
   checkNow: () =>
     act({ kind: 'update-check' }).then((result) => {
       if (result.update !== undefined) updateState(result.update);
@@ -644,6 +689,12 @@ const switcher = createSwitcher(dom.switcher, {
       openTour();
     }
   },
+  // S2 12.8: `> panel <name>`, as a click on it in the list under `Panels`.
+  panel: (name) => {
+    if (windowChordGate('panel')) {
+      void panels.press(name, true);
+    }
+  },
   now: () => listNow(),
   timeZone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
 });
@@ -666,6 +717,14 @@ dom.updateButton.addEventListener('click', () => {
     openUpdate();
   }
 });
+
+// One title bar (S2 12.12): there a part that finds no room is cut short, so it says itself whole.
+let keepAliveReason = '';
+const tellWhole = wholeTexts(
+  overlay,
+  [byId('counts'), dom.tick, dom.keepAlive, dom.notifyOn, dom.updateButton, dom.switchButton],
+  (part) => (part === dom.keepAlive ? keepAliveReason : ''),
+);
 
 /** Whether a dialog, the switcher or the tour is shown (D2, E11, F30, F36, F41: then the page is modal). */
 function modal() {
@@ -703,14 +762,14 @@ function clockTime(date) {
 }
 
 /**
- * S2 6.3's bar, with the time the server stopped answering.
+ * S2 6.3's bar, with the time the server stopped answering, and the shortcut where there is one.
  * @param {Date} since
  */
 function showGone(since) {
   const command = document.createElement('code');
   command.textContent = 'skydeck window';
   dom.goneText.replaceChildren(
-    `skydeck's server is not answering (since ${clockTime(since)}). Sessions in the window keep running unless WSL has stopped. To get back, open a WSL terminal and run: `,
+    `skydeck's server is not answering (since ${clockTime(since)}). Sessions in the window keep running unless WSL has stopped. To get back, ${state.shortcut ? 'click skydeck in the Windows Start menu, or ' : ''}open a WSL terminal and run: `,
     command,
   );
   dom.gone.hidden = false;
@@ -803,7 +862,8 @@ function say(text) {
  */
 function showKeepAlive(failed, reason) {
   dom.keepAlive.hidden = !failed;
-  dom.keepAlive.title = failed && reason !== null ? reason : '';
+  keepAliveReason = failed && reason !== null ? reason : '';
+  tellWhole();
 }
 
 // --- sizes and colours --------------------------------------------------------------------------
@@ -1617,11 +1677,11 @@ function switcherClosed() {
   if (broughtTakesKeyboard()) {
     return;
   }
-  // A text field that had it (the filter, the New form's, the find bar's) when it is still there;
+  // A text field that had it (the filter, the New form's, the find bar's) or a panel, when it is still there;
   // else the zone's holder — the list, or the terminal shown now —, never a button (S2 12.9).
   if (
     from instanceof HTMLElement &&
-    isTextField(from) &&
+    (isTextField(from) || from instanceof HTMLIFrameElement) &&
     from.isConnected &&
     from.checkVisibility()
   ) {
@@ -2355,7 +2415,7 @@ function nextReattach() {
   const queue = state.reattach;
   while (queue !== null && queue.length > 0) {
     const id = /** @type {string} */ (queue.shift());
-    const term = state.list?.terminals.find((candidate) => candidate.id === id);
+    const term = attachable(state.list).find((candidate) => candidate.id === id);
     // Skipped: one the new list lacks, and one the view detached meanwhile.
     if (term === undefined || !terminalView.attached().includes(id)) {
       continue;
@@ -2365,6 +2425,15 @@ function nextReattach() {
     return;
   }
   state.reattach = null;
+}
+
+/**
+ * What the terminal view attaches: the list's terminals and its watches (S2 7.11).
+ * @param {ListMessage | null} list
+ * @returns {(TerminalPayload | WatchPayload)[]}
+ */
+function attachable(list) {
+  return [...(list?.terminals ?? []), ...(list?.watches ?? [])];
 }
 
 /** The terminal the pane shows, if any. @returns {TerminalPayload | null} */
@@ -2379,6 +2448,7 @@ function shownTerminal() {
  */
 function welcomed(welcome, change, lostSince) {
   statusButtons.server(welcome.serverId);
+  state.shortcut = welcome.shortcut === true;
   liftUpdateLock(); // F38: the server's `update` after `start` says what holds now
   dom.gone.hidden = true;
   dom.problem.hidden = true;
@@ -2405,7 +2475,7 @@ function welcomed(welcome, change, lostSince) {
     dom.shellBar.hidden = true;
     shellPanel.draw(false);
   }
-  const shown = shownTerminal()?.id;
+  const shown = state.pane.kind === 'watch' ? state.pane.watch.id : shownTerminal()?.id;
   state.reattach =
     change === 'wsl-restarted'
       ? []
@@ -2413,6 +2483,7 @@ function welcomed(welcome, change, lostSince) {
   state.welcomed = true;
   sendView();
   sendFocus(true); // the selection the page had, reported again: its own (S2 12.4)
+  panels.connected();
 }
 
 /** @param {ServerMessage} message */
@@ -2422,6 +2493,7 @@ function received(message) {
       const before = state.list;
       state.list = message;
       statusButtons.configured(message.statusButtons ?? 0);
+      panels.count(message.panels ?? 0);
       // F40 (S2 12.9): the selection follows the terminal that showed it to its new session (after
       // `/clear`), so that the same terminal stays shown under the new session's header.
       const followed = state.caption === null ? movedWith(before, message, state.selected) : null;
@@ -2483,7 +2555,7 @@ function received(message) {
         nextReattach();
       } else if (
         state.waitingSnap !== null &&
-        (!message.terminals.some((term) => term.id === state.waitingSnap) ||
+        (!attachable(message).some((term) => term.id === state.waitingSnap) ||
           !terminalView.attached().includes(state.waitingSnap))
       ) {
         nextReattach();
@@ -2549,6 +2621,9 @@ function received(message) {
     case 'env-hint':
       // Issue #234: the bar of a changed startup file, or null.
       showEnvHint(message.hint);
+      return;
+    case 'panel':
+      panels.message(message);
       return;
     case 'notify':
       // S2 13, B15: none for the session that is selected while this page has focus.
@@ -2726,7 +2801,7 @@ dom.shell.addEventListener(
     // A key pressed with the Windows key held is a system chord (Win+↑), never meant for the shell.
     // The `windowChord` test is a second guard: a window chord's own key is normally stopped at the
     // window before the shell sees it.
-    if (!event.metaKey && !LONE_KEYS.has(event.key) && windowChord(event, state.zone) === null) {
+    if (!event.metaKey && !LONE_KEYS.has(event.key) && chordAt(event) === null) {
       shellUsed();
     }
   },
@@ -2896,6 +2971,7 @@ function render() {
           state.list?.terminals ?? [],
           state.newOpen,
           sessionRow(state.list, state.selected), // E13: also a session the list does not show
+          state.list?.watches ?? [],
         );
   const exit = pane.kind === 'terminal' ? (state.exits.get(pane.term.id) ?? null) : null;
   // `list.selected` when it is the pane's session, for every pane (plan D 2.4, ruled on review B).
@@ -2916,6 +2992,7 @@ function render() {
   );
   state.pane = pane;
   renderShell(pane);
+  dom.rightZone.dataset.header = state.list?.oneLineHeader === true ? 'line' : 'lines';
   // F22: the right side's line while nothing is shown there and the list holds no session at all.
   const blank = pane.kind === 'none' && holdsNoSession(state.list, state.view.filter);
   if (dom.rightNone.hidden === blank) {
@@ -2932,8 +3009,10 @@ function render() {
     state.lowFlip = null;
   }
   dom.rightZone.dataset.pane = pane.kind;
-  dom.rightZone.dataset.paneTerm = pane.kind === 'terminal' ? pane.term.id : '';
-  terminalView.show(pane.kind === 'terminal' ? pane.term : null);
+  const shownTerm =
+    pane.kind === 'terminal' ? pane.term : pane.kind === 'watch' ? pane.watch : null;
+  dom.rightZone.dataset.paneTerm = shownTerm?.id ?? '';
+  terminalView.show(pane.kind === 'watch' ? { ...pane.watch, readOnly: true } : shownTerm);
   cards.hide();
   switch (pane.kind) {
     case 'terminal':
@@ -2947,6 +3026,11 @@ function render() {
     case 'elsewhere':
       cards.header(pane.row, selected, null, listNow);
       cards.elsewhere(pane.row);
+      carry.render(pane.row, selected?.carryOver ?? null);
+      break;
+    case 'watch':
+      cards.header(pane.row, selected, null, listNow);
+      cards.watchBar(pane.watch);
       carry.render(pane.row, selected?.carryOver ?? null);
       break;
     case 'resume':
@@ -2977,7 +3061,7 @@ function render() {
   // resume its list comes after the result), unless a text field of the page has it.
   // A terminal the user's own action brought (a resume or new of this page) takes it whatever is
   // selected, as a zone chord does (S2 11.3 comes first); one that only a list brought does not
-  // take it while text of the page is selected (ruled, review 2 of task 26). While a dialog is
+  // take it while text of the page is selected (ruled, review 2 of task 26), nor from an open panel. While a dialog is
   // shown nothing takes the keyboard (D2): the terminal of a resume takes it when the dialog
   // closes (`dialogClosed`), so `bringing` is kept until then.
   const ownAction =
@@ -2990,7 +3074,7 @@ function render() {
     pane.term.id !== before &&
     state.zone === 'terminal' &&
     !isTextField(document.activeElement) &&
-    (ownAction || !textSelected())
+    (ownAction || (!textSelected() && !panels.hasKeyboard()))
   ) {
     terminalView.focus();
   }
@@ -3005,13 +3089,20 @@ function render() {
 
 /**
  * The right side's header's height (`#cards .card-header`, a hook of contract 2.9): as it is now
- * while one is shown, else as last shown; 0 before any was shown (Z1, item 5).
+ * while one is shown, else as the hidden one would be, 0 before any was shown (Z1, item 5): the
+ * window's width or One-line header can have changed since it was last seen.
  * @returns {number}
  */
 function headerHeight() {
   const header = dom.cards.querySelector('.card-header');
-  if (header instanceof HTMLElement && header.checkVisibility()) {
+  if (
+    header instanceof HTMLElement &&
+    (header.checkVisibility() || (header.hidden && state.headerHeight > 0))
+  ) {
+    const { hidden } = header;
+    header.hidden = false; // for the measure only: nothing is painted in between
     state.headerHeight = header.getBoundingClientRect().height;
+    header.hidden = hidden;
   }
   return state.headerHeight;
 }
@@ -3028,11 +3119,8 @@ function setZone(zone, moveFocus = true) {
     return; // D2: a dialog keeps the keyboard; `dialogClosed` gives it to the zone
   }
   state.zone = zone;
-  dom.listZone.classList.toggle('focused', zone === 'list');
-  dom.rightZone.classList.toggle('focused', zone === 'terminal');
-  dom.focusZone.textContent = zone === 'list' ? 'Focus: list' : 'Focus: terminal';
   renderList(zone);
-  markListKeys();
+  showFocus();
   if (!moveFocus) {
     return;
   }
@@ -3052,6 +3140,17 @@ function setZone(zone, moveFocus = true) {
     return;
   }
   giveKeyboard();
+}
+
+/** The coloured top edge and the key bar's `Focus: …`: an open panel's while it has the keyboard,
+ *  else the zone's; and whether the list's keys work. */
+function showFocus() {
+  const inPanel = panels.hasKeyboard();
+  dom.listZone.classList.toggle('focused', !inPanel && state.zone === 'list');
+  dom.rightZone.classList.toggle('focused', !inPanel && state.zone === 'terminal');
+  dom.panel.classList.toggle('focused', inPanel);
+  dom.focusZone.textContent = `Focus: ${inPanel ? 'panel' : state.zone}`;
+  markListKeys();
 }
 
 /**
@@ -3286,9 +3385,51 @@ function windowChordGate(kind) {
 }
 
 /**
+ * The window chord of a key (keys.js): the panels' key is one only while there is a panel, else it
+ * is left as any key the window does not use.
+ * @param {KeyLike} event
+ * @returns {WindowChord | null}
+ */
+function chordAt(event) {
+  const chord = windowChord(event, state.zone);
+  return chord?.kind === 'panel' && !panels.any() ? null : chord;
+}
+
+/**
+ * S2 12.9: a key of the window's own that was pressed in an open panel, whose frame cancelled it.
+ * Copy and the raw paste are the terminal's and do nothing there; the zone chord and find go to the
+ * terminal.
+ * @param {KeyLike} key
+ */
+function panelKey(key) {
+  const chord = chordAt(key);
+  if (chord === null) {
+    if (listKey(key)?.kind === 'reload' && windowChordGate('reload')) {
+      void connection?.reload();
+    }
+    return;
+  }
+  if (chord.kind === 'copy' || chord.kind === 'paste-raw') {
+    return;
+  }
+  if (chord.kind === 'toggle-zone' || chord.kind === 'find') {
+    if (!windowChordGate(chord.kind)) {
+      return;
+    }
+    setZone('terminal');
+  }
+  if (chord.kind !== 'toggle-zone') {
+    doChord(chord, key);
+  }
+  if (!panels.hasKeyboard()) {
+    pressedOutside.add(key.code); // held on, it reaches no program (`heldIntoTerminal`)
+  }
+}
+
+/**
  * A window chord (keys.js): its action, once it passed `windowChordGate`.
  * @param {WindowChord} chord
- * @param {KeyboardEvent} event
+ * @param {KeyLike} event
  */
 function doChord(chord, event) {
   if (!windowChordGate(chord.kind)) {
@@ -3366,6 +3507,9 @@ function doChord(chord, event) {
     case 'shell':
       // Issue #199 (S2 12.9): a held key acts once, as every chord (onKeyDown acts on no repeat).
       pressShell(state.selected !== null);
+      return;
+    case 'panel':
+      panels.toggle(); // S2 12.9: only while there is a panel (`chordAt`)
       return;
     case 'switcher':
       // E11: Ctrl+Shift+P opens the switcher, and closes it while it is shown.
@@ -3561,7 +3705,7 @@ function doListKey(action, event) {
  * @returns {boolean}
  */
 function chordOf(event) {
-  const chord = windowChord(event, state.zone);
+  const chord = chordAt(event);
   if (chord === null) {
     return false;
   }
@@ -3617,7 +3761,10 @@ function onKeyDown(event) {
   }
   const zone = state.zone;
   let handled = false;
-  const chord = windowChord(event, zone);
+  const chord = chordAt(event);
+  if (chord === null && windowChord(event, zone) !== null) {
+    return; // the panels' key without a panel: the browser's, as before there were any
+  }
   if (chord !== null && chord.kind === 'paste-raw' && isTextField(document.activeElement)) {
     return; // in a text field the browser's own Ctrl+Shift+V stands (Z1, item 7)
   }
@@ -4027,6 +4174,7 @@ async function start() {
       lost: (since) => {
         dropPending();
         state.bringing = null; // the resume's terminal is no longer the page's own news (Z1)
+        panels.lost();
         // F38: told that an update runs, the bar names its log first; the lock is lifted.
         const applying = state.updateApplying;
         liftUpdateLock();

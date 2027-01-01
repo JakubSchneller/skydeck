@@ -23,13 +23,20 @@
  * `config.window` itself), so a change of one shows "applies after the window restarts".
  */
 import { DEFAULT_CONFIG, parseConfig, UPDATE_CHECKS } from '../platform/config.ts';
-import type { Config } from '../platform/config.ts';
+import type { Config, WindowConfig } from '../platform/config.ts';
 import { ConfigError } from '../platform/errors.ts';
 import type { FileInfo, Files } from '../platform/types.ts';
 import type { Deck } from '../sessions/deck.ts';
 import { describeError } from '../sessions/problems.ts';
 import { sanitize } from '../text/sanitize.ts';
-import type { SettingApplies, SettingPayload, SettingsPayload, SettingValue } from './protocol.ts';
+import type {
+  AppPayload,
+  SettingApplies,
+  SettingPayload,
+  SettingsPayload,
+  SettingValue,
+  ShortcutPayload,
+} from './protocol.ts';
 
 /** The keys of Config that hold an object of keys (`wezterm`, `window`); a list is one value. */
 type Nested = {
@@ -242,6 +249,15 @@ export const SETTINGS: Readonly<Record<SettingKey, SettingRow>> = {
     ...TEXT,
     applies: 'commands',
   },
+  'window.appId': {
+    group: 'The window',
+    meaning:
+      'The Edge app skydeck window opens: an app’s id. null: skydeck installed as an app, found by itself, else the plain window; "off": always the plain window.',
+    kind: 'show',
+    names: 'program',
+    ...TEXT,
+    applies: 'commands',
+  },
   // AFTER THE WINDOW RESTARTS: the keep-alive is made from it at the server's start, and a running
   // one keeps running until the window restarts (nothing is stopped or started by a change).
   'window.keepAlive': {
@@ -285,6 +301,18 @@ export const SETTINGS: Readonly<Record<SettingKey, SettingRow>> = {
     group: 'The window',
     meaning:
       'true: a selection made with the mouse in the window’s terminal is copied to the clipboard at once, as Ctrl+Shift+C copies it; false: only Ctrl+Shift+C copies.',
+    kind: 'change',
+    names: null,
+    control: 'switch',
+    choices: [],
+    nullable: false,
+    applies: 'now',
+  },
+  // The page reads it from each list, as copyOnSelect.
+  'window.oneLineHeader': {
+    group: 'The window',
+    meaning:
+      'true: the session’s header is one line (times, flags and empty hints left out); false: four lines.',
     kind: 'change',
     names: null,
     control: 'switch',
@@ -351,10 +379,22 @@ export interface SettingsDeps {
   /** The running server's deck: its `config` is the configuration the server uses. */
   deck: Deck;
   log: (line: string) => void;
+  /** Skydeck as an Edge app, by `window` of the file as it is now. Absent: it cannot be told. */
+  app?: (window: WindowConfig) => AppPayload;
+  /** The shortcut in the Start menu, by the same `window`. Absent: nothing is said or written. */
+  shortcut?: {
+    look(window: WindowConfig): ShortcutPayload;
+    add(window: WindowConfig): { ok: true; lines: string[] } | { ok: false; error: string };
+  };
 }
 
 export type SettingOutcome =
   { ok: true; payload: SettingsPayload } | { ok: false; error: string; payload: SettingsPayload };
+
+/** What `addShortcut` did: `lines` is what to tell the user. */
+export type ShortcutOutcome =
+  | { ok: true; lines: string[]; payload: SettingsPayload }
+  | { ok: false; error: string; payload: SettingsPayload };
 
 export interface Settings {
   /** The screen, as the file and the running server are now (the file read again). */
@@ -363,6 +403,8 @@ export interface Settings {
   set(key: string, value: string | number | boolean | null): SettingOutcome;
   /** Removes one changeable key from the file: back to its default. */
   reset(key: string): SettingOutcome;
+  /** Writes the shortcut (S2 12.13), for the Windows user the file names now, as the command. */
+  addShortcut(): ShortcutOutcome;
 }
 
 type Raw = Record<string, unknown>;
@@ -607,12 +649,15 @@ export function createSettings(deps: SettingsDeps): Settings {
         };
       },
     );
+    const { window } = file ?? deck.config;
     return {
       path: sanitize(path),
       backup: sanitize(backup),
       exists: look.state !== 'none',
       problem: look.state === 'refused' ? sanitize(look.problem) : null,
       settings,
+      app: deps.app?.(window) ?? { installed: null, off: false },
+      shortcut: deps.shortcut?.look(window) ?? null,
     };
   };
 
@@ -634,7 +679,11 @@ export function createSettings(deps: SettingsDeps): Settings {
     }
   };
 
-  const refused = (error: string): SettingOutcome => ({ ok: false, error, payload: payload() });
+  const refused = (error: string): { ok: false; error: string; payload: SettingsPayload } => ({
+    ok: false,
+    error,
+    payload: payload(),
+  });
 
   /** The key a page named, when it is one the window changes; else the refusal's words. */
   const changeable = (name: string): { key: SettingKey } | { refusal: string } => {
@@ -738,6 +787,24 @@ export function createSettings(deps: SettingsDeps): Settings {
     },
     reset(key) {
       return safely(() => change(key, undefined));
+    },
+    addShortcut() {
+      if (deps.shortcut === undefined) return refused('skydeck cannot do that action');
+      try {
+        const look = lookAt(files, path);
+        if (look.state === 'refused') {
+          return refused(`${look.problem}; mend the file by hand first: no shortcut was written`);
+        }
+        const added = deps.shortcut.add(
+          (look.state === 'file' ? look.config : DEFAULT_CONFIG).window,
+        );
+        if (!added.ok) return refused(added.error);
+        log('settings: the shortcut in the Start menu was written');
+        return { ok: true, lines: added.lines, payload: payload() };
+      } catch (error) {
+        log(`settings: the shortcut failed (${describeError(error)})`);
+        return refused('writing the shortcut failed unexpectedly');
+      }
     },
   };
 }
