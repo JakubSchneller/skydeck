@@ -28,8 +28,11 @@ export function tmuxTests(found: boolean, ci: string | undefined): 'run' | 'skip
   return ci === undefined || ci === '' || ci === 'false' ? 'skip' : 'fail';
 }
 
+/** The last two: where Homebrew puts it on a Mac. */
 const realTmux = (): string | undefined =>
-  ['/usr/bin/tmux', '/bin/tmux'].find((path) => existsSync(path));
+  ['/usr/bin/tmux', '/bin/tmux', '/opt/homebrew/bin/tmux', '/usr/local/bin/tmux'].find((path) =>
+    existsSync(path),
+  );
 
 /** `text` as one word of a shell script. */
 const quoted = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`;
