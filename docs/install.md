@@ -101,7 +101,9 @@ prints an address for any browser instead. What "The window (step 2)" says holds
   until it wakes. To let sessions work on while you are away, keep it awake: `caffeinate -i` in a
   terminal, or the Mac's own settings.
 - `window.edge` and `window.links` `"edge"` are errors in a Mac's `config.json`, and Settings shows
-  neither of them, nor `window.keepAlive`.
+  none of them, nor `window.keepAlive`, nor `window.appId`.
+- "skydeck as an app" and "Start it from Windows: a shortcut" are for Windows alone: a Mac's
+  `skydeck window` has no `--shortcut`.
 
 **After a restart of the Mac** the sessions that ran have ended. `skydeck window` offers to bring
 them back ("Before the restart … sessions were open"), and `skydeck restore` does it from a
