@@ -22,6 +22,7 @@ import { windowChip } from '../src/window/view/chip.ts';
 import { ghRunner } from '../test/helpers/gh.ts';
 import type { GhOptions, GhRunner } from '../test/helpers/gh.ts';
 import { sleep } from '../test/helpers/keeper.ts';
+import { onMac } from '../test/helpers/mac.ts';
 import { S1, S2, S3 } from '../test/helpers/platform.ts';
 import { connectTestPage } from '../test/helpers/window.ts';
 import { browser, newPage } from './helpers/browser.ts';
