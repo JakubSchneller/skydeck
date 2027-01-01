@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 
 import { procStartOf, stillRuns, until } from './keeper.ts';
+import { IS_MAC } from './mac.ts';
 import type { Sandbox } from './sandbox.ts';
 
 const COMMAND_MS = 5000;
@@ -54,8 +55,17 @@ function startGuard(tmux: string, socket: string, env: Record<string, string>): 
   return guard;
 }
 
+/** Whether `tmux` refuses send-keys beside a read-only client (tmux 3.7 to 3.8b, tmux issue 5940). */
+const refusesKeys = (tmux: string | undefined): boolean =>
+  tmux !== undefined &&
+  /^tmux 3\.[78]/.test(spawnSync(tmux, ['-V'], { encoding: 'utf8', timeout: COMMAND_MS }).stdout);
+
 /** False when the test is skipped (no tmux on this machine); throws TMUX_MISSING on CI. */
 export function hasTmux(t: TestContext): boolean {
+  if (IS_MAC && refusesKeys(realTmux())) {
+    t.skip('this tmux refuses send-keys beside a read-only client (tmux issue 5940)');
+    return false;
+  }
   const answer = tmuxTests(realTmux() !== undefined, process.env['CI']);
   if (answer === 'fail') throw new Error(TMUX_MISSING);
   if (answer === 'skip') t.skip('tmux is not installed');

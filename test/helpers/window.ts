@@ -170,7 +170,8 @@ export function serverSandbox(t: TestContext, options: ServerSandboxOptions = {}
     SKYDECK_TEST_LOGIN_SHELL: loginShell,
     ...options.env,
   });
-  const realProc = tp.platform.proc;
+  // A Mac keeps little memory free by its own count: the real number would stop a start at times.
+  const realProc = IS_MAC ? { ...tp.platform.proc, memAvailableMb: () => 8192 } : tp.platform.proc;
   const bootId = options.bootId;
   const platform: Platform = {
     ...tp.platform,
@@ -182,12 +183,7 @@ export function serverSandbox(t: TestContext, options: ServerSandboxOptions = {}
   mkdirSync(configDir, { recursive: true });
   writeFileSync(
     join(configDir, 'config.json'),
-    JSON.stringify({
-      claudeCommand: standin,
-      // A Mac keeps little memory free by its own count, and a test reads the real one there.
-      ...(IS_MAC ? { restoreMinFreeMb: 1 } : {}),
-      ...options.config,
-    }),
+    JSON.stringify({ claudeCommand: standin, ...options.config }),
   );
   const { edgeCalls } = writeWindowConfig(s, options.window ?? {});
   mkdirSync(join(s.claudeHome, 'projects'), { recursive: true });
