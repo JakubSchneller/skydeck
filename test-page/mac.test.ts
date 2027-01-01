@@ -130,6 +130,7 @@ test('the page of a server on a Mac', async (t) => {
         'Ticket address',
         'Typed commands start sessions in',
         'Copy on select',
+        'One-line header',
         'Shell startup file hint',
         'Tell sessions about skydeck doctor',
         'Check for updates',
@@ -296,6 +297,18 @@ test('the page of a server on a Mac', async (t) => {
       await click('click-here-now', 'Meta');
       await until(() => opened.length === 2, 'the second click opened it');
       assert.deepEqual(opened[1], ['https://example.com/target']);
+
+      // Issue #252: a program that has the mouse is told nothing of the click that opens a link.
+      await say('/mouse 1000');
+      await page.waitForSelector('#terminal .xterm.enable-mouse-events', { state: 'attached' });
+      await say('/red https://example.com/mouse');
+      await untilScreen(page, /^https:\/\/example\.com\/mouse$/m);
+      const before = inputOf(d.record, S1);
+      await click('https://example.com/mouse', 'Meta');
+      await until(() => opened.length === 3, 'the link opened under mouse reporting');
+      assert.deepEqual(opened[2], ['https://example.com/mouse']);
+      await sleep(300);
+      assert.equal(inputOf(d.record, S1), before, 'no report of the click');
       assert.deepEqual(l.problems, [], 'the page reports no problem');
     },
   );

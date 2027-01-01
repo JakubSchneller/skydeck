@@ -23,7 +23,7 @@ import { procStartFromStat } from '../../src/claude/procstat.ts';
 import { main } from '../../src/cli/main.ts';
 import { loadConfig } from '../../src/platform/config.ts';
 import { realPlatform } from '../../src/platform/real.ts';
-import type { RunResult } from '../../src/platform/types.ts';
+import type { PipesOptions, RunResult } from '../../src/platform/types.ts';
 import { capture } from '../helpers/capture.ts';
 import { testContext } from '../helpers/context.ts';
 import { testDeck } from '../helpers/deck.ts';
@@ -34,6 +34,7 @@ import {
   BOOT_B,
   fakeClock,
   fakeProc,
+  fakePipes,
   fakeProcesses,
   fakeRunner,
   realTestPlatform,
@@ -740,6 +741,118 @@ describe('fakeProc: fdTarget and tcpListening', () => {
   });
 });
 
+describe('fakePipes', () => {
+  const heard = (): { said: string[]; options: PipesOptions } => {
+    const said: string[] = [];
+    return {
+      said,
+      options: {
+        cwd: '/panel',
+        env: { PATH: '/x' },
+        maxLineBytes: 9,
+        onLine: (line) => said.push(line),
+        onLongLine: () => said.push('(long)'),
+        onEnd: (end) => said.push(JSON.stringify(end)),
+      },
+    };
+  };
+  const turn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+  test('records what it was started with and what was written; prints, and ends once', async () => {
+    const pipes = fakePipes();
+    const { said, options } = heard();
+
+    const piped = await pipes.start('node', ['a.mjs'], options);
+    const [program] = pipes.programs;
+    assert.ok(program !== undefined);
+    assert.equal(piped.write('in'), 'ok');
+    program.print('1', '2');
+    program.printTooLong();
+    program.end({ code: 3, stderrTail: 'oops' });
+    program.end();
+
+    assert.deepEqual(
+      [program.command, program.args, program.options],
+      ['node', ['a.mjs'], options],
+    );
+    assert.deepEqual(program.stdin, ['in']);
+    assert.deepEqual(said, ['1', '2', '(long)', '{"code":3,"signal":null,"stderrTail":"oops"}']);
+    assert.equal(piped.write('late'), 'ended');
+  });
+
+  test('pause holds the lines until resume has returned, or the end', async () => {
+    const pipes = fakePipes();
+    const { said, options } = heard();
+    const piped = await pipes.start('p', [], options);
+    const [program] = pipes.programs;
+
+    piped.pause();
+    program?.print('1');
+    assert.deepEqual(said, []);
+    piped.resume();
+    assert.deepEqual(said, []);
+    await turn();
+    assert.deepEqual(said, ['1']);
+    piped.pause();
+    program?.print('2');
+    program?.end();
+
+    assert.deepEqual(said, ['1', '2', '{"code":0,"signal":null,"stderrTail":""}']);
+  });
+
+  test('full until drain, which tells once who was refused; kill ends it a moment later', async () => {
+    const pipes = fakePipes();
+    const { said, options } = heard();
+    const piped = await pipes.start('p', [], options);
+    const [program] = pipes.programs;
+    assert.ok(program !== undefined);
+    let drains = 0;
+    piped.onDrain(() => drains++);
+
+    program.drain();
+    program.full = true;
+    assert.equal(piped.write('x'), 'full');
+    program.drain();
+    program.drain();
+    assert.equal(drains, 1);
+    assert.equal(piped.write('y'), 'ok');
+    piped.kill();
+    assert.deepEqual(said, []);
+    await turn();
+    piped.kill();
+
+    assert.deepEqual(program.stdin, ['y']);
+    assert.deepEqual(said, ['{"code":null,"signal":"SIGKILL","stderrTail":""}']);
+    assert.equal(program.kills, 1);
+  });
+
+  test('what the answer throws is the rejection, and the start is recorded', async () => {
+    const pipes = fakePipes(() => {
+      throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+    });
+
+    await assert.rejects(pipes.start('p', [], heard().options), { code: 'ENOENT' });
+
+    assert.equal(pipes.programs.length, 1);
+  });
+
+  test("is testPlatform's; realTestPlatform's are real", async (t) => {
+    const fake = testPlatform(t);
+    assert.equal(fake.platform.pipes, fake.pipes);
+    assert.deepEqual(fake.pipes.programs, []);
+
+    const real = realTestPlatform(t);
+    const { said, options } = heard();
+    await new Promise<void>((resolve, reject) => {
+      const env = real.sandbox.env();
+      real.platform.pipes
+        .start('sh', ['-c', 'echo hi'], { ...options, cwd: '/', env, onEnd: () => resolve() })
+        .catch(reject);
+    });
+    assert.deepEqual(said, ['hi']);
+  });
+});
+
 describe('fakeProcesses', () => {
   const options = { cwd: '/', env: { PATH: '/x' } };
 
@@ -1234,10 +1347,12 @@ describe('writeWindowConfig (A32)', () => {
       edge: edgeStub,
       browser: null,
       profileDir: null,
+      appId: null,
       keepAlive: 'off',
       links: 'edge',
       updateCheck: 'off',
       copyOnSelect: true,
+      oneLineHeader: false,
       webAddresses: 'links',
       envHint: 'on',
       sessionHint: 'on',
@@ -1255,11 +1370,13 @@ describe('writeWindowConfig (A32)', () => {
       edge: edgeStub,
       browser: null,
       profileDir: null,
+      appId: null,
       keepAlive: 'off',
       links: 'edge',
       updateCheck: 'off',
       // Issue #184: the default; a test that needs it off says so.
       copyOnSelect: true,
+      oneLineHeader: false,
       webAddresses: 'links',
       envHint: 'on',
       sessionHint: 'on',
@@ -1277,6 +1394,7 @@ describe('writeWindowConfig (A32)', () => {
       port: 47000,
       updateCheck: 'daily',
       copyOnSelect: false,
+      oneLineHeader: false,
       webAddresses: 'text',
     });
     const config = loadConfig(realPlatform().files, `${s.skydeckHome}/config/config.json`);
@@ -1286,10 +1404,12 @@ describe('writeWindowConfig (A32)', () => {
       edge: edgeStub,
       browser: null,
       profileDir: null,
+      appId: null,
       keepAlive: 'wsl',
       links: 'default',
       updateCheck: 'daily',
       copyOnSelect: false,
+      oneLineHeader: false,
       webAddresses: 'text',
       envHint: 'on',
       sessionHint: 'on',

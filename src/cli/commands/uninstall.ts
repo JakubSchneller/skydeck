@@ -7,7 +7,8 @@
 //
 // Before that (S2 16.2): a running window server is stopped as `skydeck window --stop` stops it
 // (lifecycle.ts), and the line says how many terminals keep running; the window's Edge profile
-// folder is named when it exists (ruled by the plan owner, task 24), never removed. Keepers and
+// folder is named when it exists (ruled by the plan owner, task 24), never removed; the shortcut in
+// the Start menu that starts this skydeck goes (S2 5.6; src/cli/shortcut.ts). Keepers and
 // their sessions are never stopped and never connected to (S2 7.1): `--purge` judges them by their
 // `.pid` lines in every directory that can be the runtime directory and refuses, before it does
 // anything, while one may live; otherwise it also removes those directories.
@@ -31,6 +32,7 @@ import { isDatabaseFailure, openStore } from '../../store/store.ts';
 import type { Store } from '../../store/store.ts';
 import { sanitize } from '../../text/sanitize.ts';
 import { driveC, readableWindowsPath } from '../../window/drive.ts';
+import { appPayload } from '../../window/edge-app.ts';
 import { stopServer } from '../../window/lifecycle.ts';
 import { listKeeperLines, runtimeFiles } from '../../window/runtime.ts';
 import { macProfileDir } from '../../window/edge.ts';
@@ -44,6 +46,7 @@ import type { Context } from '../context.ts';
 import { sayMigrated } from '../deck.ts';
 import { EXIT } from '../exit.ts';
 import { backupBase, createBackup } from '../settings-backup.ts';
+import { uninstallShortcut } from '../shortcut.ts';
 
 const SPEC: ArgSpec = {
   usage:
@@ -54,11 +57,13 @@ const SPEC: ArgSpec = {
     'the file, when that rewrites more than those entries), and removes the links install\n' +
     'made. The database and its copies (skydeck.db.schema<V>-<time>, kept before an\n' +
     'upgrade) stay. The backups of the settings file are kept (it names them).\n' +
-    "First it stops the window's server; the terminals in the window keep running.\n" +
+    "First it stops the window's server; the terminals in the window keep running. The\n" +
+    'shortcut in the Windows Start menu goes too when it starts this skydeck.\n' +
     '\n' +
     '  --purge  also remove what skydeck wrote into the data, state, configuration and\n' +
     '           runtime directories, then those directories; one holding anything else is\n' +
-    '           left alone. Refused while a terminal of the window may still run, and while\n' +
+    '           left alone, and your panels (panels/ in the configuration directory)\n' +
+    '           stay. Refused while a terminal of the window may still run, and while\n' +
     '           HOME, SKYDECK_HOME or an XDG_* variable is set but empty or relative\n',
   flags: { purge: { type: 'boolean' } },
   min: 0,
@@ -89,6 +94,7 @@ export const command: Command = {
       // No database: no record, and no server of this installation (a server opens it first).
       runtimeDirs = runtimeDirsOf(platform, places, null);
       if (purge) refuseWhileKeepersMayLive(platform, runtimeDirs, BEFORE);
+      uninstallShortcut(ctx, config.window);
       showProfileFolder(ctx, places, config);
       undo(ctx, places, { hash: null, backup: null });
     } else {
@@ -96,6 +102,7 @@ export const command: Command = {
         const dirs = runtimeDirsOf(platform, places, store.getKv('window_runtime_dir'));
         if (purge) refuseWhileKeepersMayLive(platform, dirs, BEFORE);
         await stopTheServer(ctx, { platform, places, config, store });
+        uninstallShortcut(ctx, config.window);
         showProfileFolder(ctx, places, config);
         undo(ctx, places, {
           hash: store.getKv('settings_hash'),
@@ -142,9 +149,9 @@ export const command: Command = {
         const purged = purgeDir(platform, dir, spec);
         if (purged.kind === 'removed') ctx.io.stdout(`removed ${sanitize(dir)}\n`);
         if (purged.kind === 'kept') {
-          ctx.io.stdout(
-            `removed what skydeck wrote in ${sanitize(dir)}; ${purged.name} there stays\n`,
-          );
+          for (const name of purged.names) {
+            ctx.io.stdout(`kept ${sanitize(join(dir, name))}: your ${name}\n`);
+          }
         }
         if (purged.kind === 'left' || purged.kind === 'failed') {
           notRemoved.push(sanitize(`${dir}: it ${purged.why}`)); // a name may hold a line break
@@ -193,10 +200,10 @@ async function withStoreAt<T>(
 /**
  * S2 16.2: the server stopped as `skydeck window --stop` stops it. `keepers` is what keeps running
  * in the window: the keepers whose `.pid` line is alive or cannot be judged, read before the stop
- * (stopServer). A server that cannot be stopped is the command's error: nothing is undone.
+ * (stopServer), without the watches the stop ended (S2 7.11). A server that cannot be stopped is the command's error: nothing is undone.
  */
 async function stopTheServer(ctx: Context, deck: Deck): Promise<void> {
-  const { stopped, keepers } = await stopServer(deck);
+  const { stopped, keepers } = await stopServer(deck, {}, { endWatches: true });
   if (stopped) {
     const terminals =
       keepers === 1
@@ -209,7 +216,8 @@ async function stopTheServer(ctx: Context, deck: Deck): Promise<void> {
 /**
  * S2 16.2, 5.4: the Edge profile folder — window.profileDir, else derived — named when it exists
  * (ruled by the plan owner, task 24: Edge creates it at the window's first start). skydeck never
- * removes it. Nothing is said when it cannot be found or looked at.
+ * removes it. While skydeck is installed there as an app, the line says to remove that first:
+ * Windows would keep its entry. Nothing is said when it cannot be found or looked at.
  */
 function showProfileFolder(ctx: Context, places: Places, config: Config): void {
   const { env, files } = ctx.platform;
@@ -238,8 +246,9 @@ function showProfileFolder(ctx: Context, places: Places, config: Config): void {
   } catch {
     return;
   }
+  const installed = appPayload(ctx.platform, config.window, config.window.port).installed === true;
   ctx.io.stdout(
-    `the window's Edge profile is in ${sanitize(folder)}; Edge wrote it and skydeck leaves it (delete it yourself)\n`,
+    `the window's Edge profile is in ${sanitize(folder)}; Edge wrote it and skydeck leaves it (delete it yourself)${installed ? '; remove skydeck at edge://apps first' : ''}\n`,
   );
 }
 

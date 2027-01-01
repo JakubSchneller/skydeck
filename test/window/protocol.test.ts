@@ -186,9 +186,20 @@ const VALID: Record<string, PageMessage> = {
   theme: { t: 'theme', theme: { fg: '#24292f', bg: '#fbfbf9' } },
   // Issue #199: a shell under the session terminal `term`, with its first size.
   'act shell': { t: 'act', id: 18, kind: 'shell', term: TERM, cols: 120, rows: 13 },
+  // S2 7.11: a watch of a session in another terminal's tmux pane, and its end.
+  'act watch': { t: 'act', id: 24, kind: 'watch', sessionId: S1 },
+  'act unwatch': { t: 'act', id: 25, kind: 'unwatch', term: TERM },
   // The status buttons: their last answers, and one action of the first.
   'act buttons': { t: 'act', id: 22, kind: 'buttons' },
   'act button-action': { t: 'act', id: 23, kind: 'button-action', index: 0, action: 'retunnel' },
+  // S2 7.12: the panels.
+  'act panels': { t: 'act', id: 26, kind: 'panels' },
+  'act panel-on': { t: 'act', id: 27, kind: 'panel-on', name: 'tests', rev: '0123456789abcdef' },
+  'act panel-off': { t: 'act', id: 28, kind: 'panel-off', name: 'tests' },
+  'act panel-open': { t: 'act', id: 29, kind: 'panel-open', name: 'tests', run: 3 },
+  'act panel-close': { t: 'act', id: 30, kind: 'panel-close', run: 3 },
+  'panel-in': { t: 'panel-in', run: 3, line: '{"a":[1,"é"]}' },
+  'panel-got': { t: 'panel-got', run: 3 },
 };
 
 /** The stage D act kinds that name a session (plan D 2.2), one valid message of each. */
@@ -445,9 +456,19 @@ describe('parsePageMessage: what is refused', () => {
     refused(page({ ...VALID['act open-link'], id: -1 }));
   });
 
+  test('what a panel sends is one JSON value of at most 16 KiB of UTF-8', () => {
+    const line = (text: string) => page({ ...VALID['panel-in'], line: text });
+    const most = `"${'é'.repeat(8191)}"`; // 2 × 8191 + 2 bytes
+    assert.equal(line(most).ok, true);
+    refused(line(`${most} `));
+    for (const text of ['', '{', '1 2', 'undefined']) refused(line(text));
+    refused(page({ ...VALID['act panel-on'], rev: '0123456789ABCDEF' }));
+    refused(page({ ...VALID['act panel-open'], run: -1 }));
+  });
+
   test("every act's id is a whole number from 0 (stage A's, stage D's and F18's kinds alike)", () => {
     const acts = Object.entries(VALID).filter(([, message]) => message.t === 'act');
-    assert.equal(acts.length, 25); // #188's two act resume with flags, F44's park and unpark, S2 12.4's unread and read, #199's shell, the status buttons' two
+    assert.equal(acts.length, 32); // the panels' five, #188's two act resume with flags, F44's park and unpark, S2 12.4's unread and read, #199's shell, the status buttons' two, S2 7.11's watch and unwatch
     for (const [name, message] of acts) {
       for (const id of [-1, 1.5, 2 ** 53]) {
         refused(page({ ...message, id }));
@@ -550,6 +571,8 @@ describe('parseControlRequest', () => {
     ['GET', '/status', '', { route: 'status' }],
     ['POST', '/shutdown', '', { route: 'shutdown' }],
     ['POST', '/shutdown', '{}', { route: 'shutdown' }],
+    ['POST', '/end-watches', '', { route: 'end-watches' }],
+    ['POST', '/end-watches', '{}', { route: 'end-watches' }],
     ['POST', '/token', '{"seconds":30}', { route: 'token', seconds: 30 }],
     ['POST', '/token', '{"seconds":600}', { route: 'token', seconds: 600 }],
     ['GET', `/token/${HEX32}`, '', { route: 'token-state', id: HEX32 }],
@@ -574,6 +597,7 @@ describe('parseControlRequest', () => {
     ['GET', '/token/drop', ''],
     ['POST', '/ping', ''],
     ['GET', '/shutdown', ''],
+    ['GET', '/end-watches', ''],
     ['GET', '/token', ''],
     ['DELETE', `/token/${HEX32}`, ''],
     ['get', '/ping', ''],
@@ -605,6 +629,8 @@ describe('parseControlRequest', () => {
     ['GET', `/token/${HEX32}`, '{}'],
     ['POST', '/shutdown', '{"now":true}'],
     ['POST', '/shutdown', 'null'],
+    ['POST', '/end-watches', '{"now":true}'],
+    ['POST', '/end-watches', 'null'],
     ['POST', '/shutdown', `{"${MARKER}`],
   ];
   for (const [method, path, body] of badBody) {
@@ -746,6 +772,7 @@ describe('types (checked by npm run typecheck)', () => {
         bootId: BOOT,
         version: '0.1.0',
         keepAlive: KEEP_ALIVE,
+        shortcut: true,
         nowNs: '1700000000000000000',
       } satisfies WelcomeMessage,
       { t: 'pong', n: 1, bootId: BOOT, serverId: WINDOW } satisfies PongMessage,
@@ -1121,6 +1148,32 @@ describe("parseControlRequest: stage C's routes (plan C3)", () => {
       const body = { ...RESTORE, all };
       assert.deepEqual(post('/restore', body), { ok: true, value: { route: 'restore', ...body } });
     }
+  });
+
+  test('POST /new with a caller (S2 11.4) → new with it; a pid from 1 and a start from 0, whole numbers, nothing else', () => {
+    const caller = { pid: 1, procStart: 0 };
+    assert.deepEqual(post('/new', { ...NEW, caller }), {
+      ok: true,
+      value: { route: 'new', ...NEW, caller },
+    });
+    for (const bad of [
+      null,
+      7,
+      [],
+      {},
+      { pid: 1 },
+      { procStart: 1 },
+      { pid: 0, procStart: 1 },
+      { pid: -1, procStart: 1 },
+      { pid: 1.5, procStart: 1 },
+      { pid: '1', procStart: 1 },
+      { pid: 1, procStart: -1 },
+      { pid: 1, procStart: null },
+      { ...caller, sessionId: S1 },
+    ]) {
+      assert.match(refused(post('/new', { ...NEW, caller: bad })), /^body\b/, JSON.stringify(bad));
+    }
+    assert.equal(refused(post('/resume', { ...RESUME, caller })), 'body: unknown field');
   });
 
   test('POST /new: label and group null are accepted (the option was not given), absent refused', () => {
@@ -1560,6 +1613,8 @@ describe("parsePageMessage: F36's acts (S2 12.13)", () => {
           runningText: null,
         } satisfies SettingPayload,
       ],
+      app: { installed: true, off: false },
+      shortcut: { state: 'none', why: null },
     };
     const messages: ServerMessage[] = [
       { t: 'settings', settings: payload } satisfies SettingsMessage,
@@ -1592,6 +1647,21 @@ describe("parsePageMessage: issue #234's act env-hint-seen (S2 5.2)", () => {
     refused(page({ t: 'act', kind: 'env-hint-seen' }));
     refused(page({ t: 'act', id: -1, kind: 'env-hint-seen' }));
     refused(page({ t: 'act', id: '7', kind: 'env-hint-seen' }));
+  });
+});
+
+describe('parsePageMessage: act shortcut-add (S2 12.13)', () => {
+  const message: PageMessage = { t: 'act', id: 7, kind: 'shortcut-add' };
+  test('the wish alone → ok and equal', () => {
+    assert.deepEqual(parsePageMessage(JSON.stringify(message)), { ok: true, value: message });
+  });
+  test('with a path, a name, an argument or any other field → refused', () => {
+    for (const field of ['path', 'name', 'args', 'takeOver', 'profileDir', MARKER]) {
+      refused(page({ ...message, [field]: 'x' }));
+    }
+  });
+  test('without its id → refused', () => {
+    refused(page({ t: 'act', kind: 'shortcut-add' }));
   });
 });
 

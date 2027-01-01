@@ -48,6 +48,7 @@ const CHANGEABLE = [
   'window.keepAlive',
   'window.updateCheck',
   'window.copyOnSelect',
+  'window.oneLineHeader',
   'window.webAddresses',
   'window.envHint',
   'window.sessionHint',
@@ -60,6 +61,7 @@ const SHOWN_ONLY = [
   'window.browser',
   'window.edge',
   'window.profileDir',
+  'window.appId',
   'window.port',
 ];
 /** The keys the running server uses from their next use after a change (G4). */
@@ -74,6 +76,7 @@ const AT_ONCE = [
   'window.links',
   'window.updateCheck',
   'window.copyOnSelect',
+  'window.oneLineHeader',
   'window.webAddresses',
   'window.envHint',
   'window.sessionHint',
@@ -262,12 +265,62 @@ describe('the table (G1): one row for every key of Config', () => {
     assert.match(SETTINGS['window.sessionHint'].meaning, /skydeck doctor/);
     assert.deepEqual(
       Object.keys(SETTINGS).filter((key) => SETTINGS[key as SettingKey].control === 'switch'),
-      ['window.copyOnSelect'],
+      ['window.copyOnSelect', 'window.oneLineHeader'],
     );
     assert.equal(SETTINGS['window.copyOnSelect'].group, 'The window');
     assert.equal(SETTINGS['window.copyOnSelect'].nullable, false);
     assert.equal(SETTINGS.ticketUrl.nullable, true);
     assert.equal(SETTINGS['wezterm.domain'].nullable, true);
+  });
+});
+
+describe('skydeck as an app (S2 12.13)', () => {
+  test('payload().app is asked with the window keys of the file as it is now, of the running server when the file cannot be used; without the dep it cannot be told', (t) => {
+    const w = world(t, { window: { appId: 'off' } });
+    assert.deepEqual(w.settings.payload().app, { installed: null, off: false });
+    const asked: (string | null)[] = [];
+    const settings = createSettings({
+      deck: w.d.deck,
+      log: () => {},
+      app: (window) => {
+        asked.push(window.appId);
+        return { installed: true, off: window.appId === 'off' };
+      },
+    });
+    assert.deepEqual(settings.payload().app, { installed: true, off: true });
+    writeFileSync(w.path, '{}');
+    assert.deepEqual(settings.payload().app, { installed: true, off: false });
+    writeFileSync(w.path, 'not JSON');
+    assert.deepEqual(settings.payload().app, { installed: true, off: true });
+    assert.deepEqual(asked, ['off', null, 'off']);
+  });
+
+  test('addShortcut: an unexpected failure is an answer with the screen, logged; without the dep nothing can be done', (t) => {
+    const w = world(t);
+    const without = w.settings.addShortcut();
+    assert.deepEqual(
+      [without.ok, !without.ok && without.error, without.payload.shortcut],
+      [false, 'skydeck cannot do that action', null],
+    );
+    const logs: string[] = [];
+    const none = { state: 'none', why: null } as const;
+    const settings = createSettings({
+      deck: w.d.deck,
+      log: (line) => logs.push(line),
+      shortcut: {
+        look: () => none,
+        add: () => {
+          throw new Error('a mistake');
+        },
+      },
+    });
+    const failed = settings.addShortcut();
+    assert.deepEqual(
+      [failed.ok, !failed.ok && failed.error, failed.payload.shortcut],
+      [false, 'writing the shortcut failed unexpectedly', none],
+    );
+    assert.equal(logs.length, 1);
+    assert.match(logs[0] ?? '', /^settings: the shortcut failed \(/);
   });
 });
 
@@ -825,6 +878,7 @@ describe('the screen (payload) and what the running server uses (G4)', () => {
       'window.links': 'edge',
       'window.updateCheck': 'off',
       'window.copyOnSelect': false,
+      'window.oneLineHeader': true,
       'window.webAddresses': 'text',
       'window.envHint': 'off',
       'window.sessionHint': 'off',
@@ -1023,7 +1077,7 @@ describe('the settings on a Mac', () => {
       },
       log: () => {},
     });
-  const WSL_ONLY = ['window.edge', 'window.keepAlive', 'window.links'];
+  const WSL_ONLY = ['window.edge', 'window.appId', 'window.keepAlive', 'window.links'];
 
   test("the rows that are not a Mac's are not sent, every other one is; its words name a Mac's things", (t) => {
     const w = world(t, {});
@@ -1049,6 +1103,7 @@ describe('the settings on a Mac', () => {
       ['window.keepAlive', 'off'],
       ['window.links', 'edge'],
       ['window.edge', '/e'],
+      ['window.appId', 'off'],
     ] as const) {
       const set = mac.set(key, value);
       assert.equal(set.ok ? null : set.error, `${key} is not a setting on a Mac`);
