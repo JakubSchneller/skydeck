@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 
 import { procStartOf, stillRuns, until } from './keeper.ts';
-import { IS_MAC } from './mac.ts';
+import { FIRST_RUN, firstRun, IS_MAC } from './mac.ts';
 import type { Sandbox } from './sandbox.ts';
 
 const COMMAND_MS = 5000;
@@ -168,9 +168,10 @@ export function testTmux(t: TestContext): TestTmux {
       const socket = join(own, 'default');
       writeFileSync(
         join(s.bin, 'tmux'),
-        `#!/bin/sh\n[ -d ${quoted(own)} ] || exit 1\nexec ${quoted(tmux)} -S ${quoted(socket)} "$@"\n`,
+        `#!/bin/sh\n${FIRST_RUN}[ -d ${quoted(own)} ] || exit 1\nexec ${quoted(tmux)} -S ${quoted(socket)} "$@"\n`,
         { mode: 0o755, flag: 'wx' },
       );
+      firstRun(join(s.bin, 'tmux'));
       used = { s, dir, socket, env };
       guard = startGuard(tmux, socket, env);
     },
