@@ -37,6 +37,7 @@ import type { RunningServer, ServerOptions } from '../../src/window/server.ts';
 import { keeperSandbox, stillRuns, until } from './keeper.ts';
 import type { KeeperBox } from './keeper.ts';
 import { killKeepersIn } from './kill.ts';
+import { IS_MAC } from './mac.ts';
 import { freshNonce, windowId } from './pages.ts';
 import type { Sandbox } from './sandbox.ts';
 import { standinCommand } from './standin.ts';
@@ -44,6 +45,7 @@ import { writeWindowConfig } from './window-config.ts';
 
 /** How long a test waits for something a real process does (this machine is shared and loaded). */
 export const WAIT_MS = 20_000;
+const REPORTED_MS = 5000;
 
 /**
  * Whether `log` — a server's log text: `server.log`, or the stderr of `serve --foreground` — holds
@@ -523,6 +525,26 @@ export async function connectTestPage(
       theme: options.theme ?? { fg: '#ffffff', bg: '#000000' },
     }),
   );
+  /** The sessions resumed on a Mac and not waited for yet, each with the messages before it. */
+  const resumed = new Map<string, number>();
+  /**
+   * A Mac's programs start so slowly that a list read right after a resume is still without the
+   * session's own report (its start hook), which the tests count on. Given up without an error: a
+   * test may resume a session that never reports.
+   */
+  const reported = async (): Promise<void> => {
+    const deadline = performance.now() + REPORTED_MS;
+    for (const [sessionId, from] of resumed) {
+      const shows = (item: Received): boolean =>
+        'text' in item &&
+        item.text.t === 'list' &&
+        item.text.terminals.some((term) => term.sessionId === sessionId);
+      while (!isClosed && performance.now() < deadline && !all.slice(from).some(shows)) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    }
+    resumed.clear();
+  };
   const emptyView = { filter: '', unfolded: [], showDone: false, selected: null };
   const page: TestPage = {
     ws,
@@ -548,14 +570,18 @@ export async function connectTestPage(
       const deadline = performance.now() + timeoutMs;
       for (;;) {
         const list = await next('list', what, Math.max(1, deadline - performance.now()));
-        if (test(list)) return list;
+        if (!test(list)) continue;
+        await reported();
+        return list;
       }
     },
     view: (view = {}) => ws.send(JSON.stringify({ t: 'view', ...emptyView, ...view })),
     async act(action, timeoutMs = WAIT_MS) {
       const actId = ++acts;
+      if (action.kind !== 'resume') await reported();
+      const from = all.length;
       ws.send(JSON.stringify({ t: 'act', id: actId, ...action }));
-      return wait(
+      const result = await wait(
         () => {
           const index = pending.findIndex(
             (item) => 'text' in item && item.text.t === 'result' && item.text.id === actId,
@@ -567,6 +593,8 @@ export async function connectTestPage(
         `the result of act ${action.kind}`,
         timeoutMs,
       );
+      if (IS_MAC && result.ok && action.kind === 'resume') resumed.set(action.sessionId, from);
+      return result;
     },
     all,
     output: (channel) =>
