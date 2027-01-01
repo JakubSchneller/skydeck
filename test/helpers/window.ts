@@ -541,7 +541,7 @@ export async function connectTestPage(
    * the resume: waited for before the next action and before the server is stopped, as the tests
    * count on it. Given up without an error: a test may resume a session that never reports.
    */
-  const reported = async (): Promise<void> => {
+  const reports = async (): Promise<void> => {
     const deadline = performance.now() + REPORTED_MS;
     for (const [sessionId, from] of resumed) {
       const shows = (item: Received): boolean =>
@@ -554,6 +554,12 @@ export async function connectTestPage(
     }
     resumed.clear();
   };
+  let waiting: Promise<void> | null = null;
+  /** One wait for all who ask meanwhile: two actions sent at once keep their order. */
+  const reported = (): Promise<void> =>
+    (waiting ??= reports().finally(() => {
+      waiting = null;
+    }));
   if (IS_MAC) unreported.set(d.s, (unreported.get(d.s) ?? new Set()).add(reported));
   const emptyView = { filter: '', unfolded: [], showDone: false, selected: null };
   const page: TestPage = {
@@ -586,7 +592,7 @@ export async function connectTestPage(
     view: (view = {}) => ws.send(JSON.stringify({ t: 'view', ...emptyView, ...view })),
     async act(action, timeoutMs = WAIT_MS) {
       const actId = ++acts;
-      if (resumed.size > 0 && action.kind !== 'resume') await reported();
+      if (waiting !== null || (resumed.size > 0 && action.kind !== 'resume')) await reported();
       const from = all.length;
       ws.send(JSON.stringify({ t: 'act', id: actId, ...action }));
       const result = await wait(
