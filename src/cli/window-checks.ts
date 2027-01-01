@@ -814,6 +814,7 @@ function checkProfileFolder(view: WindowView, report: Report): void {
  */
 function checkApp({ facts }: WindowView, report: Report): void {
   const { platform } = facts;
+  if (platform.system === 'mac') return;
   const { window } = facts.config ?? unreachable();
   const plain = 'skydeck window opens the plain window';
   if (window.appId === APP_OFF) {
@@ -837,6 +838,7 @@ function checkApp({ facts }: WindowView, report: Report): void {
 
 /** S2 16.3 shortcut (5.6): the one in the Windows Start menu, and what it starts. */
 function checkShortcut({ facts }: WindowView, report: Report): void {
+  if (facts.platform.system === 'mac') return;
   const { window } = facts.config ?? unreachable();
   const { kind, text } = shortcutLine(facts.platform, window);
   report(kind, text);
