@@ -15,6 +15,7 @@ import type { Places } from '../platform/paths.ts';
 import type { Detached, Env, Platform } from '../platform/types.ts';
 import { describeError } from '../sessions/problems.ts';
 import { driveC } from './drive.ts';
+import { appToOpen } from './edge-app.ts';
 import { deriveProfileDirUnder, edgeArgs, linkToOpen } from './windows.ts';
 
 /**
@@ -120,7 +121,9 @@ function checkAddress(port: number, token: string): void {
 
 /**
  * S2 5.3: starts browserProgram (`window.edge`, or a set `window.browser`) with edgeArgs for the
- * window's profile folder (S2 5.4: `window.profileDir`, or derived). `{ ok: false, line }` when the folder cannot be derived or
+ * window's profile folder (S2 5.4: `window.profileDir`, or derived), as the installed app appToOpen
+ * finds or as the plain window. `app` says whether an app was started; `note` is a line for the
+ * user. `{ ok: false, line }` when the folder cannot be derived or
  * cannot be passed to Edge, and when Edge cannot be started — S2 5.3's line when the program does
  * not exist. Edge's exit says nothing about the window, so it is not waited for. A RangeError for
  * a port or a token that cannot be part of the address (the caller's mistake, not the user's).
@@ -132,7 +135,7 @@ export async function startEdge(
   port: number,
   token: string,
   interop: string | null,
-): Promise<{ ok: true } | { ok: false; line: string }> {
+): Promise<{ ok: true; app: boolean; note: string | null } | { ok: false; line: string }> {
   checkAddress(port, token);
   let profileDir = window.profileDir;
   if (profileDir === null) {
@@ -158,9 +161,15 @@ export async function startEdge(
     };
   }
   const program = browserProgram(window, platform.system);
+  const app = appToOpen(platform, window, profileDir, port);
   try {
-    await startWindowsProgram(platform, program, edgeArgs(port, token, profileDir), interop);
-    return { ok: true };
+    await startWindowsProgram(
+      platform,
+      program,
+      edgeArgs(port, token, profileDir, app.id),
+      interop,
+    );
+    return { ok: true, app: app.id !== null, note: app.note };
   } catch (error) {
     if (errorCode(error) === 'ENOENT') {
       return {
@@ -205,7 +214,7 @@ export async function startMacBrowser(
   places: Places,
   port: number,
   token: string,
-): Promise<{ ok: true } | { ok: false; line: string }> {
+): Promise<{ ok: true; app: false; note: null } | { ok: false; line: string }> {
   checkAddress(port, token);
   const program = browserProgram(window, 'mac');
   const name = browserName(program);
@@ -224,7 +233,7 @@ export async function startMacBrowser(
       cwd: platform.homeDir,
       env: environment(platform.env),
     });
-    return { ok: true };
+    return { ok: true, app: false, note: null };
   } catch (error) {
     const found = errorCode(error) !== 'ENOENT';
     return {

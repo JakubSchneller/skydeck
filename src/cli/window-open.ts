@@ -34,7 +34,9 @@ export const START_MS = 10_000;
  * server expects back (plan C20) ends at the server's word, and at the latest after `startMs` and
  * `reconnectMs` of its own. A command that sends a request to start sessions (`resume` and `new`
  * with the window, S2 11.4) waits `answerMs` (30 s, plan C17) for the answer, and a restore's
- * answer ends after `answerMs` without a line. The lifecycle's own times (ping, start, stop, kill)
+ * answer ends after `answerMs` without a line. Inside Claude Code `new` then waits at most `readyMs`
+ * (25 s: past the 20 s after which the server says that a new session is not ready, S2 7.5) for the
+ * session to report. The lifecycle's own times (ping, start, stop, kill)
  * are passed on as they are.
  */
 export interface WindowTimes extends LifecycleTimes {
@@ -43,6 +45,7 @@ export interface WindowTimes extends LifecycleTimes {
   launchingMs: number;
   reconnectMs: number;
   answerMs: number;
+  readyMs: number;
 }
 
 const DEFAULT_WAITS = {
@@ -51,6 +54,7 @@ const DEFAULT_WAITS = {
   launchingMs: 45_000,
   reconnectMs: 7000,
   answerMs: 30_000,
+  readyMs: 25_000,
 };
 const TIME_NAMES: readonly string[] = [
   'pingMs',
@@ -62,6 +66,7 @@ const TIME_NAMES: readonly string[] = [
   'launchingMs',
   'reconnectMs',
   'answerMs',
+  'readyMs',
 ];
 
 /**
@@ -188,14 +193,20 @@ export async function launchWindow(
       if (!edge.ok) {
         throw new SkydeckError(sanitize(edge.line));
       }
+      if (edge.note !== null) say(edge.note);
       const outcome = await waitForUse(platform, client, token.id, times);
       if (outcome === 'reused') {
         throw new SkydeckError(ALARM);
       }
       if (outcome === 'not-used') {
         const name = mac ? sanitize(browserName(browserProgram(window, 'mac'))) : 'Edge';
+        // Edge says nothing of an app that is not there any more; for a plain window the line is
+        // as it always was.
+        const app = edge.app
+          ? ' (skydeck\'s installed app was started; if you removed it from Edge, set window.appId to "off" for the plain window)'
+          : '';
         throw new SkydeckError(
-          `${name} was started, but no window connected within ${seconds(times.pageMs)}; open the window in any browser with skydeck window --print-url`,
+          `${name} was started, but no window connected within ${seconds(times.pageMs)}${app}; open the window in any browser with skydeck window --print-url`,
         );
       }
       if (outcome === 'forgotten') {

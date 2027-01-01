@@ -17,9 +17,12 @@
  * refusal before the end, then the end as `end-session` makes it without the done mark, then a
  * plain resume); since issue #199 open a shell under a session's terminal (`shell`, shells.ts: the
  * act names only the terminal; the program, its folder and its environment are the server's,
- * S2 15.1); since issue #234 close the bar of a changed startup file (`env-hint-seen`,
- * env-hint.ts), and each act that starts programs with the server's environment — `new`,
- * `resume`, `restart`, `shell`, `restore` — looks at the startup files first, before anything is
+ * S2 15.1); since the panels list them, turn one on or off, and open or close the page's one
+ * (`panels`, `panel-on`, `panel-off`, `panel-open`, `panel-close`, panels.ts: an act names a panel,
+ * never a program); since issue #234 close the bar of a changed startup file (`env-hint-seen`,
+ * env-hint.ts); since S2 12.13's row put skydeck's shortcut into the Windows Start menu
+ * (`shortcut-add`, shortcut.ts: the act names nothing); and each act that starts programs with the server's environment — `new`,
+ * `resume`, `restart`, `shell`, `restore`, `panel-open` — looks at the startup files first, before anything is
  * started (S2 5.2). Every field of an action is the page's — any page that passed the handshake — so each
  * one is checked here again and goes through step 1's own rules: a resume
  * names a session and nothing more (the guard, the lock and the command builder decide the rest,
@@ -61,6 +64,7 @@ import { addFavourite, removeFavourite } from './favourites.ts';
 import type { ActionHandler, PageInfo, SlotHold, TerminalHub } from './hub.ts';
 import { createLaunches } from './launches.ts';
 import type { Launched } from './launches.ts';
+import type { Panels } from './panels.ts';
 import type { PrFetches } from './pr-fetches.ts';
 import type { Shells } from './shells.ts';
 import type { TicketFetches } from './ticket-fetches.ts';
@@ -71,6 +75,7 @@ import type { ActMessage, ResultMessage, SettingsPayload } from './protocol.ts';
 import type { Settings } from './settings.ts';
 import type { Updates } from './updates.ts';
 import type { DropPlace } from './view/slot-moves.ts';
+import type { Watches } from './watches.ts';
 import { linkToOpen } from './windows.ts';
 
 export interface ActionDeps {
@@ -135,9 +140,15 @@ export interface ActionDeps {
   /** Issue #199 (S2 7.10): `act shell`, a shell under the session terminal the act names
    *  (shells.ts, one per server). Absent: the kind answers "skydeck cannot do that action". */
   shells?: Pick<Shells, 'open'>;
+  /** S2 7.11: `act watch` and `unwatch` (watches.ts, one per server). Absent: both answer
+   *  "skydeck cannot do that action". */
+  watches?: Pick<Watches, 'open' | 'stop'>;
   /** The title bar's status buttons (buttons.ts, one per server). Absent: `buttons` answers an
    *  empty list and `button-action` that skydeck cannot do that action. */
   buttons?: Buttons;
+  /** S2 7.12: the panels (panels.ts, one per server). Absent: their kinds answer "skydeck cannot do
+   *  that action". */
+  panels?: Pick<Panels, 'views' | 'turnOn' | 'turnOff' | 'open' | 'close'>;
 }
 
 /** A result without its `t` and `id`, which `act` adds. */
@@ -186,6 +197,7 @@ const STARTS_WITH_SERVER_ENV: ReadonlySet<ActMessage['kind']> = new Set([
   'restart',
   'shell',
   'restore',
+  'panel-open',
 ]);
 /** Plan D 2.5: the row of a `new` terminal whose session the store does not know yet (A28). */
 const NOT_STARTED = 'this session has not started yet; edit it once it runs';
@@ -598,6 +610,14 @@ export function createActions(deps: ActionDeps): ActionHandler {
       case 'setting-set':
       case 'setting-default':
         return changeSetting(action);
+      case 'shortcut-add': {
+        // S2 12.13: no other page is told: its screen says it at its next opening.
+        if (deps.settings === undefined) return refusal(NOT_AN_ACTION);
+        const added = deps.settings.addShortcut();
+        return added.ok
+          ? { ...DONE, lines: added.lines, settings: added.payload }
+          : { ...refusal(added.error), settings: added.payload };
+      }
       case 'update-check':
       case 'update-look': {
         // F38: the checker decides everything and never rejects; the answer is its state.
@@ -664,11 +684,41 @@ export function createActions(deps: ActionDeps): ActionHandler {
         const started = deps.buttons.act(action.index, action.action);
         return started.ok ? DONE : refusal(started.error);
       }
+      case 'panels':
+        return deps.panels === undefined
+          ? refusal(NOT_AN_ACTION)
+          : { ...DONE, panels: deps.panels.views() };
+      case 'panel-on':
+        return deps.panels === undefined
+          ? refusal(NOT_AN_ACTION)
+          : answered(deps.panels.turnOn(action.name, action.rev));
+      case 'panel-off':
+        if (deps.panels === undefined) return refusal(NOT_AN_ACTION);
+        deps.panels.turnOff(action.name);
+        return DONE;
+      case 'panel-open': {
+        if (deps.panels === undefined || page.id === undefined) return refusal(NOT_AN_ACTION);
+        const opened = await deps.panels.open(page.id, action.name, action.run);
+        if (opened.ok) return { ...DONE, panel: { html: opened.html, title: opened.title } };
+        return { ...refusal(opened.error), ...(opened.off ? { panelOff: true } : {}) };
+      }
+      case 'panel-close':
+        if (deps.panels === undefined || page.id === undefined) return refusal(NOT_AN_ACTION);
+        deps.panels.close(page.id, action.run);
+        return DONE;
       case 'shell':
         // Issue #199: the terminal and a first size; the shell's lists follow the registry's change.
         return deps.shells === undefined
           ? refusal(NOT_AN_ACTION)
           : answered(await deps.shells.open(action.term, { cols: action.cols, rows: action.rows }));
+      case 'watch':
+        return deps.watches === undefined
+          ? refusal(NOT_AN_ACTION)
+          : answered(await deps.watches.open(action.sessionId));
+      case 'unwatch':
+        if (deps.watches === undefined) return refusal(NOT_AN_ACTION);
+        deps.watches.stop(action.term);
+        return DONE;
     }
   }
 
@@ -716,10 +766,8 @@ export function createActions(deps: ActionDeps): ActionHandler {
 
   return {
     async act(page, given) {
-      const { ok, lines, error, sessionId, ended, settings, update, buttons } = await answer(
-        page,
-        given,
-      );
+      const { ok, lines, error, sessionId, ...more } = await answer(page, given);
+      const { ended, settings, update, buttons, panels, panel, panelOff } = more;
       // Every text of a result passes the sanitiser step 1 prints with (ruled, review 2 of task
       // 32): whatever a message quotes, no escape sequence or line break reaches the page.
       return {
@@ -736,6 +784,10 @@ export function createActions(deps: ActionDeps): ActionHandler {
         ...(update === undefined ? {} : { update }),
         // The status buttons: their texts are sanitised by buttons.ts.
         ...(buttons === undefined ? {} : { buttons }),
+        // The panels: their texts are sanitised by panels.ts; a page is sent as it is, for the frame.
+        ...(panels === undefined ? {} : { panels }),
+        ...(panel === undefined ? {} : { panel }),
+        ...(panelOff === undefined ? {} : { panelOff }),
       };
     },
   };

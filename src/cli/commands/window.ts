@@ -17,6 +17,7 @@ import { SkydeckError, UsageError } from '../../platform/errors.ts';
 import { isoFromNs } from '../../platform/time.ts';
 import { processSource } from '../../platform/paths.ts';
 import type { Platform } from '../../platform/types.ts';
+import { resolveDeckPlaces } from '../../sessions/deck.ts';
 import type { Deck } from '../../sessions/deck.ts';
 import type { Store } from '../../store/store.ts';
 import { sanitize } from '../../text/sanitize.ts';
@@ -37,11 +38,21 @@ import type { Context } from '../context.ts';
 import { withDeck } from '../deck.ts';
 import { sayEnvironmentDifference } from '../env-diff.ts';
 import { EXIT } from '../exit.ts';
+import { makeShortcut, takeShortcutAway } from '../shortcut.ts';
 import { deadline, launchWindow, POLL_MS, START_MS, windowTimes } from '../window-open.ts';
 import type { Wait, WindowTimes } from '../window-open.ts';
 
+const FLAGS: ArgSpec['flags'] = {
+  'print-url': { type: 'boolean' },
+  'new-window': { type: 'boolean' },
+  restart: { type: 'boolean' },
+  stop: { type: 'boolean' },
+  'new-secret': { type: 'boolean' },
+};
+
 const SPEC: ArgSpec = {
   usage: `skydeck window [--print-url] [--new-window] [--restart] [--stop] [--new-secret]
+       skydeck window --shortcut | --remove-shortcut
 
 Opens the window: starts the window's server when it does not run, and a window in Edge when
 none is open.
@@ -54,24 +65,29 @@ none is open.
   --stop        stop the server and start nothing; the sessions in the window keep running
   --new-secret  replace skydeck's key, then open a window: windows opened before cannot
                 connect any more
+
+  --shortcut         write (or renew) a shortcut to skydeck in the Windows Start menu, which
+                     starts WSL, the server and the window; opens nothing now
+  --remove-shortcut  take that shortcut away again
 `,
   flags: {
-    'print-url': { type: 'boolean' },
-    'new-window': { type: 'boolean' },
-    restart: { type: 'boolean' },
-    stop: { type: 'boolean' },
-    'new-secret': { type: 'boolean' },
+    ...FLAGS,
+    shortcut: { type: 'boolean' },
+    'remove-shortcut': { type: 'boolean' },
   },
   min: 0,
   max: 0,
 };
 
-/** The help on a Mac, where the window's browser is Chrome, or the one window.browser names. */
+/** The help on a Mac: the browser is Chrome, or the one window.browser names, and no Start menu. */
 const SPEC_ON_A_MAC: ArgSpec = {
   ...SPEC,
   usage: SPEC.usage
     .replace('a window in Edge when\nnone is open', 'a window of Google\nChrome when none is open')
-    .replace('nothing on Windows', 'no browser'),
+    .replace('nothing on Windows', 'no browser')
+    .replace('\n       skydeck window --shortcut | --remove-shortcut', '')
+    .replace(/\n  --shortcut .*$/s, ''),
+  flags: FLAGS,
 };
 
 const IN_CLAUDE_CODE =
@@ -86,6 +102,8 @@ interface Options {
   restart: boolean;
   stop: boolean;
   newSecret: boolean;
+  shortcut: boolean;
+  removeShortcut: boolean;
 }
 
 /** The options; a usage error for two that cannot go together. */
@@ -97,7 +115,18 @@ function optionsOf(parsed: ParsedArgs, usage: string): Options {
     restart: flag('restart'),
     stop: flag('stop'),
     newSecret: flag('new-secret'),
+    shortcut: flag('shortcut'),
+    removeShortcut: flag('remove-shortcut'),
   };
+  const given = Object.values(options).filter(Boolean).length;
+  for (const [name, set] of [
+    ['--shortcut', options.shortcut],
+    ['--remove-shortcut', options.removeShortcut],
+  ] as const) {
+    if (set && given > 1) {
+      throw new UsageError(`${name} cannot be used with another option\n${SPEC.usage}`);
+    }
+  }
   if (
     options.stop &&
     (options.printUrl || options.newWindow || options.restart || options.newSecret)
@@ -126,10 +155,20 @@ export const command: Command = {
     if (ctx.platform.env.CLAUDECODE !== undefined) {
       throw new SkydeckError(IN_CLAUDE_CODE);
     }
+    if (options.shortcut || options.removeShortcut) {
+      // S2 5.6: two files on the Windows side and nothing else: no server, no database.
+      const { window } = resolveDeckPlaces(ctx.platform).config;
+      if (options.shortcut) makeShortcut(ctx, window);
+      else takeShortcutAway(ctx, window);
+      return EXIT.ok;
+    }
     const times = windowTimes(ctx.platform.env);
     return withDeck(ctx, { refresh: false }, (deck) => openWindow(ctx, deck, options, times));
   },
 };
+
+/** The result line when no window had to be opened; bin/skydeck-shortcut knows these words (S2 5.6). */
+const ALREADY_OPEN = 'skydeck window: a window is already open';
 
 /** S2 5.1, the steps for the options given. */
 async function openWindow(
@@ -141,7 +180,7 @@ async function openWindow(
   const { platform } = deck;
   const say = (line: string): void => ctx.io.stdout(`${line}\n`);
   if (options.stop) {
-    const { stopped, keepers } = await stopServer(deck, times);
+    const { stopped, keepers } = await stopServer(deck, times, { endWatches: true });
     say(
       stopped
         ? `stopped skydeck's window server; ${keepRunning(keepers)}`
@@ -223,7 +262,7 @@ async function useServer(
     !options.newWindow &&
     (await pageWithin(platform, client, comeBack ? times.reconnectMs : 0))
   ) {
-    say('skydeck window: a window is already open');
+    say(ALREADY_OPEN);
     return EXIT.ok;
   }
   const launched = await launchWindow(
@@ -238,7 +277,7 @@ async function useServer(
     },
   );
   if (launched === 'came-back') {
-    say('skydeck window: a window is already open');
+    say(ALREADY_OPEN);
     return EXIT.ok;
   }
   say(`skydeck window: http://127.0.0.1:${ping.port}/ (server pid ${ping.pid})`);

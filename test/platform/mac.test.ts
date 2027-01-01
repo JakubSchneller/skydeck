@@ -1,5 +1,6 @@
 // The Mac's process facts (src/platform/mac.ts) and the guard on Apple's stubs (real.ts): with
-// made-up answers on every system, and with the real ps and sysctl on a Mac.
+// made-up answers on every system, and with the real ps and sysctl on a Mac. Then the pipes of a
+// panel's program on a Mac: real.test.ts has more cases, which need /proc.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -16,7 +17,7 @@ import {
 import { ARGUMENTS_OF_RAW_PY, macProc } from '../../src/platform/mac.ts';
 import type { MacAnswer } from '../../src/platform/mac.ts';
 import { isUnusableStub, realPlatform } from '../../src/platform/real.ts';
-import type { Proc } from '../../src/platform/types.ts';
+import type { Piped, PipedEnd, Proc } from '../../src/platform/types.ts';
 import { until } from '../helpers/keeper.ts';
 import { needsMac, psField } from '../helpers/mac.ts';
 import { sandbox } from '../helpers/sandbox.ts';
@@ -528,5 +529,121 @@ describe("Apple's stubs of git and python3 are not started without the developer
     });
     assert.equal(platform.developerTools, undefined);
     assert.equal((await platform.runner.run('sh', ['-c', 'exit 4'], { env: s.env() })).code, 4);
+  });
+});
+
+describe('real pipes on a Mac', { skip: needsMac() }, () => {
+  /** `script` in a shell under pipes, its group killed when the test ends. */
+  async function piped(
+    t: TestContext,
+    script: string,
+    onLine?: (line: string, program: Piped) => void,
+  ): Promise<{ program: Piped; lines: string[]; ended: Promise<PipedEnd>; s: Sandbox }> {
+    const s = sandbox(t);
+    s.link('sh', 'cat', 'sleep');
+    const lines: string[] = [];
+    let settle = (_end: PipedEnd): void => {};
+    const ended = new Promise<PipedEnd>((resolve) => {
+      settle = resolve;
+    });
+    const program: Piped = await realPlatform().pipes.start('sh', ['-c', script], {
+      cwd: s.root,
+      env: s.env(),
+      maxLineBytes: 1000,
+      onLine: (line) => {
+        lines.push(line);
+        onLine?.(line, program);
+      },
+      onLongLine: () => {},
+      onEnd: settle,
+    });
+    t.after(() => program.kill());
+    return { program, lines, ended, s };
+  }
+
+  test('lines go both ways, then the end comes with its status and stderr', async (t) => {
+    const { program, lines, ended } = await piped(
+      t,
+      'read a; read b; echo "$b $a"; echo oops >&2; printf last; exit 3',
+    );
+
+    assert.equal(program.write('one'), 'ok');
+    assert.equal(program.write('two ✓'), 'ok');
+
+    assert.deepEqual(await ended, { code: 3, signal: null, stderrTail: 'oops\n' });
+    assert.deepEqual(lines, ['two ✓ one', 'last']);
+    assert.equal(program.write('late'), 'ended');
+  });
+
+  test('it leads a group of its own, in its folder, and a child that holds its pipes ends with it', async (t) => {
+    const { program, lines, ended, s } = await piped(
+      t,
+      'sleep 60 & echo "$! $(pwd) $HOME"; read go; exit 0',
+    );
+    await until(() => lines.length === 1, 'the first line');
+    const [child = '', ...rest] = (lines[0] ?? '').split(' ');
+    assert.deepEqual(rest, [s.root, s.home]);
+    assert.equal(psField(program.pid, 'pgid'), String(program.pid));
+    assert.equal(psField(Number(child), 'pgid'), String(program.pid));
+
+    program.write('go');
+
+    assert.equal((await ended).code, 0);
+    await until(() => psField(Number(child), 'pid') === null, 'the child is gone');
+  });
+
+  test('kill ends it and its children at once, also when they ignore SIGTERM', async (t) => {
+    const { program, lines, ended } = await piped(
+      t,
+      'trap "" TERM HUP; sleep 60 & echo "$!"; wait; sleep 60',
+    );
+    await until(() => lines.length === 1, 'the first line');
+
+    program.kill();
+
+    const { code, signal } = await ended;
+    assert.deepEqual({ code, signal }, { code: null, signal: 'SIGKILL' });
+    await until(() => psField(Number(lines[0]), 'pid') === null, 'the child is gone');
+  });
+
+  test('pause holds the lines it already sent, resume goes on where it was', async (t) => {
+    const { program, lines } = await piped(
+      t,
+      'n=0; while [ $n -lt 5000 ]; do n=$((n+1)); echo "$n"; done; read go',
+      (line, running) => {
+        if (line === '10') running.pause();
+      },
+    );
+    await until(() => lines.length >= 10, 'ten lines');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.equal(lines.length, 10);
+
+    program.resume();
+
+    await until(() => lines.length === 5000, 'every line');
+    assert.deepEqual(
+      lines,
+      Array.from({ length: 5000 }, (_, n) => String(n + 1)),
+    );
+  });
+
+  test('a program or a folder that does not exist rejects with ENOENT', async (t) => {
+    const s = sandbox(t);
+    s.link('sh');
+    const rest = {
+      env: s.env(),
+      maxLineBytes: 10,
+      onLine: () => {},
+      onLongLine: () => {},
+      onEnd: () => assert.fail('nothing ran'),
+    };
+    const { pipes } = realPlatform();
+
+    await assert.rejects(pipes.start('no-such-program', [], { ...rest, cwd: s.root }), {
+      code: 'ENOENT',
+    });
+    await assert.rejects(pipes.start('sh', [], { ...rest, cwd: join(s.root, 'missing') }), {
+      code: 'ENOENT',
+    });
   });
 });
