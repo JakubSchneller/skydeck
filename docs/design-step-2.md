@@ -6544,11 +6544,11 @@ window (`SKYDECK_WINDOW` set, 7.4), and only when a server of this checkout and 
 runner, with a limit of 10 seconds, to read the environment a new terminal would have (5.2; how
 it is started: 15.5); never in a terminal of the user's own, never in a command of Claude Code
 outside the window (where it compares nothing), never by the server, never by `skydeck window`,
-never on a timer. It starts nothing on Windows, signals nothing but that shell's process group at
-its limit, and creates nothing. While the window has never been used — no `window_secret`, or no
-database to read it from — every line below that would be a `problem` is `info`, so that `doctor`
-judges an installation that uses only the commands as step 1's did; once the window was used they
-are problems.
+never on a timer. On a Mac the port line starts `netstat` (design 5.5). It starts nothing on
+Windows, signals nothing but that shell's process group at its limit, and creates nothing. While the
+window has never been used — no `window_secret`, or no database to read it from — every line below
+that would be a `problem` is `info`, so that `doctor` judges an installation that uses only the
+commands as step 1's did; once the window was used they are problems.
 
 | Check | `problem` when |
 |---|---|

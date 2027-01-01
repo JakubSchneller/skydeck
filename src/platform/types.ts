@@ -104,12 +104,12 @@ export interface Files {
 }
 
 /**
- * Linux /proc; on a Mac the same answers from `ps` and `sysctl` (mac.ts), null for what M1 of the
- * port leaves out. bootId and stat, by which liveness is judged (design 5.5), return null only when
- * the file is not there (ENOENT, ENOTDIR, ESRCH: the process is gone, or /proc is not Linux's) and
- * throw any other failure (EACCES, EMFILE …) as a SkydeckError carrying its `code`: a process that
- * could not be read is never taken for one that is gone. The other methods return null when the
- * file cannot be read.
+ * Linux /proc; on a Mac the same answers from macOS's own programs (mac.ts), no uptime and only
+ * descriptor 0 there. bootId and stat, by which liveness is judged (design 5.5), return null only
+ * when the file is not there (ENOENT, ENOTDIR, ESRCH: the process is gone, or /proc is not Linux's)
+ * and throw any other failure (EACCES, EMFILE …) as a SkydeckError carrying its `code`: a process
+ * that could not be read is never taken for one that is gone. The other methods return null when
+ * the file cannot be read.
  */
 export interface Proc {
   /**

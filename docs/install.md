@@ -69,7 +69,8 @@ and every session started in it — also by `resume --window`, `new --window` an
 - **WezTerm, optional.** Only for tabs; see above.
 - **For the window only: python3 3.9 or newer and Microsoft Edge.** python3 from the distribution
   (Ubuntu ships it) inside WSL, and Edge on the Windows side; on a Mac the python3 of Apple's
-  developer tools, and Chrome. The commands do not need either. See "The window (step 2)".
+  developer tools, and Chrome. The commands need neither, but on a Mac python3 reads a session's
+  flags ("On a Mac"). See "The window (step 2)".
 
 The hook uses `sh`, `date`, `cat`, `base64`, `mkdir` and `mv`, which a standard Ubuntu has; on a Mac
 also `ps`, `sysctl` and, where `date` knows no nanoseconds, `perl`, which every Mac has.
@@ -108,6 +109,8 @@ terminal, as after a restart of WSL.
 
 Known limits on a Mac:
 
+- `restore` stops when less than 4096 MiB of memory is free, and a Mac with 8 or 16 GB often has
+  less: then set `restoreMinFreeMb` lower, `1024` say.
 - A logout can end your sessions too, but it is no restart: skydeck offers nothing then. Resume them
   from the list, where they are marked as ended unexpectedly.
 - skydeck reads the flags of a session, and whether it is a copy (agent view, `/bg`), from its
@@ -639,7 +642,7 @@ file as it is. On a Mac Advanced holds 15 of them: `window.edge` is not there.
 | `firstRunDoneAfterDays` | `7` | change | `skydeck install` only | install's one-time offer to mark sessions as done: those not running whose last activity is older than this many days. |
 | `prRefreshMinutes` | `5` | change | at once | The least time between two automatic attempts to read a pull request's status. |
 | `restoreBatch` | `3` | change | at once | How many sessions `restore` opens at a time. |
-| `restoreMinFreeMb` | `4096` | change | at once | `restore` stops (exit 5) before a batch when less memory than this (MiB, `MemAvailable`) is free. |
+| `restoreMinFreeMb` | `4096` | change | at once | `restore` stops (exit 5) before a batch when less memory than this (MiB, `MemAvailable`; on a Mac its free, inactive, speculative and purgeable pages) is free. |
 | `restoreStartTimeoutSeconds` | `120` | change | at once | How long `restore` waits for the sessions of a batch to report their start. |
 | `claudeHome` | `null` | shown | after the window restarts | Claude Code's folder. `null` means `$CLAUDE_CONFIG_DIR`, else `~/.claude`. Must be an absolute path (no `~`). |
 | `claudeCommand` | `"claude"` | shown | after the window restarts | The program `resume`, `new` and `restore` (and `R` in the list) run. One word: a name on `PATH` or an absolute path. It is not split into arguments. The window runs it too. |
@@ -2573,17 +2576,17 @@ promised.
 After the lines of step 1, `skydeck doctor` prints the window's. It starts no program for them but
 `python3 --version` and, only inside the window and only when the window's server answers the
 comparison of the environment, your login shell once (above, "When a session lacks a variable your
-terminal has"); nothing on Windows; it signals nothing but that shell's group at its 10-second
-limit, never connects to a keeper and creates nothing. Until the window's server has run once
-(skydeck's key is made then), every one of these lines that would be a `problem` is `info`, so that
-an installation that uses only the commands is judged as before.
+terminal has") — on a Mac also `netstat` for the port line —; nothing on Windows; it signals nothing
+but that shell's group at its 10-second limit, never connects to a keeper and creates nothing. Until
+the window's server has run once (skydeck's key is made then), every one of these lines that would
+be a `problem` is `info`, so that an installation that uses only the commands is judged as before.
 
 | Check | A `problem` means |
 |---|---|
 | python3 | `python3` on `PATH` is missing, older than 3.9, or gives no version: the window opens no terminal. |
 | `/usr/bin/python3` | It is missing or not executable: the server would run without the core limit that keeps it from writing crash dumps. Always `ok` on a Mac, where the server needs no limit. |
 | the window's server | Normally `info`: whether one runs, its pid, checkout, build, up time, pages, terminals, and where its environment came from. A problem when it runs another build of this checkout (`skydeck window --restart`), runs from another checkout, is alive but does not answer, answers its ping but not its status, or is starting and did not finish within 5 seconds. When a startup file of your login shell changed after the server took its environment, an `info` line follows it: `~/.bashrc changed at <time>, after the window's server took its environment: new sessions in the window do not have the change yet; open a new terminal and run skydeck window --restart, then restart the sessions that need it` (whether the window's bar is closed or turned off). Then, when the copy lacks variables (or has them with another value), one `info` line names them: `this terminal has <n> variables the window's server lacks or has with another value: <names>; …` in a terminal of your own, `a fresh shell has <n> variables …` inside the window (12 names at most, then `and <n> more`); none when there is no difference. Instead of it: `the environment is not compared from inside Claude Code: …` in a Claude Code session outside the window; inside the window, when the fresh shell gives nothing to compare, `a fresh login shell (<path>) did not finish within 10 s and was stopped` (or `ended with a failure`, `printed no environment`, `could not be started`) `, so the environment was not compared: …`, or `the login shell is <path>, not bash, zsh or fish: …`; and `the environment was not compared: <why>` when the comparison itself fails. None of these is a problem. |
-| port | Something that is not this installation's server listens on `127.0.0.1:<window.port>` inside WSL (`doctor` only reads `/proc/net/tcp`; a program on the Windows side cannot be seen from WSL). Stop it, or set `window.port`. |
+| port | Something that is not this installation's server listens on `127.0.0.1:<window.port>` inside WSL (`doctor` only reads `/proc/net/tcp`, on a Mac the list of `netstat`; a program on the Windows side cannot be seen from WSL). Stop it, or set `window.port`. |
 | launch alarm | A launch address was used twice, so another program may have skydeck's key: run `skydeck window --new-secret`. |
 | update | Never a problem: what the window's last check for a newer skydeck found ("Updating" below) — `update: 3 new commits on origin/main (fetched 2h ago); skydeck update applies them`, `update: skydeck is up to date (…) (fetched 2h ago)`, or `update: never checked …` —, and, when its last fetch failed, when and why. `doctor` itself uses no network: it reads what the window's server stored. |
 | keep-alive | A server or a terminal runs and neither the keep-alive nor `instanceIdleTimeout=-1` is in effect (above). Always `ok` on a Mac, which needs none. |

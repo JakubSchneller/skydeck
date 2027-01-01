@@ -1,7 +1,7 @@
 // The Mac's process facts (src/platform/mac.ts) and the guard on Apple's stubs (real.ts): with
 // made-up answers on every system, and with the real ps and sysctl on a Mac.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { chmodSync, existsSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,10 +13,11 @@ import {
   procStartFromLstart,
   procStartFromStat,
 } from '../../src/claude/procstat.ts';
-import { macProc } from '../../src/platform/mac.ts';
+import { ARGUMENTS_OF_RAW_PY, macProc } from '../../src/platform/mac.ts';
 import type { MacAnswer } from '../../src/platform/mac.ts';
 import { isUnusableStub, realPlatform } from '../../src/platform/real.ts';
 import type { Proc } from '../../src/platform/types.ts';
+import { until } from '../helpers/keeper.ts';
 import { needsMac, psField } from '../helpers/mac.ts';
 import { sandbox } from '../helpers/sandbox.ts';
 import type { Sandbox } from '../helpers/sandbox.ts';
@@ -179,17 +180,85 @@ describe('macProc with made-up answers', () => {
     assert.equal(text(4242), null, 'the answer of no form');
     assert.deepEqual(asked, ['4242', '4242']);
     assert.equal(text(999), null, 'no process');
-    for (const [pid, none] of [
-      [1, null],
-      [1, { code: 1, stdout: '', stderr: '' }],
-      [1, { code: 0, stdout: 'xyz', stderr: '' }],
+  });
+
+  test('cmdline: the program’s own no stays; a python3 that failed is asked again after a minute', () => {
+    for (const [answer, stays] of [
+      [{ code: 1, stdout: '', stderr: '' }, true],
+      [{ code: 0, stdout: 'xyz', stderr: '' }, true],
+      [null, false],
+      [{ code: null, stdout: '', stderr: '', error: 'ETIMEDOUT' }, false],
+      [{ code: null, stdout: '', stderr: '' }, false],
+      [{ code: 127, stdout: '', stderr: '' }, false],
     ] as const) {
-      answer = none;
-      snapshot = snapshot.replace(/09:0\d:00/, (time) =>
-        time === '09:00:00' ? '09:01:00' : '09:02:00',
+      const at = { ms: 0 };
+      let asked = 0;
+      let next: MacAnswer | null = answer;
+      const proc = macProc(
+        () => ok(SNAPSHOT),
+        () => at.ms,
+        () => true,
+        () => {
+          asked++;
+          return next;
+        },
       );
-      at.ms += 5000;
-      assert.equal(text(pid), null);
+      const name = JSON.stringify(answer);
+      assert.equal(proc.cmdline(1), null, name);
+      next = ok('6100');
+      at.ms = 59_999;
+      assert.equal(proc.cmdline(1), null, name);
+      assert.equal(asked, 1, name);
+      at.ms = 60_000;
+      assert.equal(proc.cmdline(1) === null, stays, name);
+      assert.equal(asked, stays ? 1 : 2, name);
+    }
+  });
+
+  test('the arguments of the kernel’s answer, whatever the path’s length; nothing for any other form', () => {
+    const answer = (count: number, path: string, rest: string): Buffer => {
+      const head = Buffer.alloc(4);
+      head.writeInt32LE(count);
+      const text = `${path}\0`;
+      return Buffer.concat([
+        head,
+        Buffer.from(text.padEnd(Math.ceil(text.length / 8) * 8, '\0') + rest),
+      ]);
+    };
+    const read = (raw: Buffer): string | null => {
+      const ran = spawnSync(
+        'python3',
+        [
+          '-I',
+          '-c',
+          `import sys\nraw = bytes.fromhex(sys.argv[1])\n${ARGUMENTS_OF_RAW_PY}`,
+          raw.toString('hex'),
+        ],
+        { encoding: 'utf8' },
+      );
+      assert.equal(ran.stderr, '');
+      assert.ok(ran.status === 0 || (ran.status === 1 && ran.stdout === ''));
+      return ran.status === 0 ? Buffer.from(ran.stdout, 'hex').toString() : null;
+    };
+    const ENV = 'SECRET=1\0PATH=/bin\0';
+    for (const path of ['/a', '/bin/ab', '/bin/abc', '/bin/abcd']) {
+      assert.equal(read(answer(2, path, `claude\0-v\0${ENV}`)), 'claude\0-v\0', path);
+      assert.equal(read(answer(3, path, `\0\0-v\0${ENV}`)), '\0\0-v\0', path);
+    }
+    const shifted = answer(1, '/a', `claude\0${ENV}`);
+    shifted[7] = 120; // a byte of text in the filling
+    for (const [name, raw] of [
+      ['nothing', Buffer.alloc(0)],
+      ['the count alone', answer(1, '/a', '').subarray(0, 4)],
+      ['no argument', answer(0, '/a', ENV)],
+      ['a count below zero', answer(-1, '/a', ENV)],
+      ['a path that does not end', answer(1, '/a', '').subarray(0, 6)],
+      ['no path', answer(1, '', `claude\0${ENV}`)],
+      ['text in the filling', shifted],
+      ['cut off within an argument', answer(2, '/a', 'claude\0-v')],
+      ['all zeros', Buffer.alloc(64)],
+    ] as const) {
+      assert.equal(read(raw), null, name);
     }
   });
 
@@ -319,6 +388,24 @@ describe('macProc on a Mac', { skip: needsMac() }, () => {
     child.kill('SIGKILL');
   });
 
+  test('the terminal of standard input is the one the program itself names', async () => {
+    // `script` gives the program a terminal; its own input must be no socket, as Node's pipes are.
+    const inside = `/bin/sh -c 'echo "$$ $(tty) ."; sleep 30'`;
+    const child = spawn('/bin/sh', ['-c', `sleep 30 | /usr/bin/script -q /dev/null ${inside}`], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+      detached: true,
+    });
+    try {
+      let out = '';
+      child.stdout.on('data', (chunk: Buffer) => (out += chunk.toString()));
+      await until(() => out.includes(' .'), 'the terminal named');
+      const [, pid, tty] = /([0-9]+) (\/dev\/\S+) \./.exec(out) ?? [];
+      assert.equal(realPlatform().proc.fdTarget(Number(pid), 0), tty);
+    } finally {
+      process.kill(-(child.pid ?? 0), 'SIGKILL');
+    }
+  });
+
   test('the boot id is a lower-case UUID, the release Darwin’s', () => {
     const { proc, system } = realPlatform();
     assert.equal(system, 'mac');
@@ -348,6 +435,7 @@ describe("Apple's stubs of git and python3 are not started without the developer
   function machine(t: TestContext): {
     s: Sandbox;
     platform: ReturnType<typeof realPlatform>;
+    developerTools: { xcodeSelect: string; stubs: string[] };
     asked: string;
     started: string;
     answer: string;
@@ -369,11 +457,9 @@ describe("Apple's stubs of git and python3 are not started without the developer
     symlinkSync(names[0] ?? '', join(s.bin, 'git')); // reached through a link, as in a sandbox
     const xcodeSelect = join(s.root, 'xcode-select');
     script(xcodeSelect, `echo x >> '${asked}'\n[ -e '${answer}' ] || exit 2\n/bin/cat '${answer}'`);
-    const platform = realPlatform({
-      system: 'mac',
-      developerTools: { xcodeSelect, stubs: names },
-    });
-    return { s, platform, asked, started, answer, script };
+    const developerTools = { xcodeSelect, stubs: names };
+    const platform = realPlatform({ system: 'mac', developerTools });
+    return { s, platform, developerTools, asked, started, answer, script };
   }
 
   test('missing: the start fails as for a program that is not there; installed since: it is started, and not asked again', async (t) => {
@@ -403,6 +489,23 @@ describe("Apple's stubs of git and python3 are not started without the developer
     script(join(s.root, 'xcode-select'), 'exit 2');
     assert.equal((await platform.runner.run('git', [], { env })).code, 0, 'the yes is kept');
   });
+
+  test(
+    'a process’s arguments: the stub of python3 is not started for them',
+    { skip: needsMac() },
+    (t) => {
+      const { s, started, developerTools } = machine(t);
+      const before = process.env['PATH'];
+      process.env['PATH'] = join(s.root, 'stubs');
+      try {
+        const { proc } = realPlatform({ system: 'mac', developerTools });
+        assert.equal(proc.cmdline(process.pid), null);
+        assert.equal(existsSync(started), false);
+      } finally {
+        process.env['PATH'] = before;
+      }
+    },
+  );
 
   test('another program, and another git first on PATH, are started and nothing is asked', async (t) => {
     const { s, platform, asked, started, script } = machine(t);

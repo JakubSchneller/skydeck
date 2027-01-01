@@ -359,10 +359,12 @@ a `ps` that ends with 1 and prints nothing means "no such process"; any other fa
 The other facts of `/proc` come from macOS too (`src/platform/mac.ts`), each null when its program
 fails. A process's arguments: `sysctl` `KERN_PROCARGS2`, read by a short python3 program (Node.js
 has no `sysctl`; `ps` joins the arguments with spaces and is never taken for them), byte for byte as
-`/proc/<pid>/cmdline` gives them, asked once per process and its start; an answer of any other form
-than the known one is none. The terminal of its standard input: the `tty` of `ps`. Free memory: the
-free, inactive, speculative and purgeable pages of `vm_stat`. A port's listener: `netstat -an`,
-since `lsof` without root lists only the user's own. Another user's arguments cannot be read.
+`/proc/<pid>/cmdline` gives them; an answer of any other form than the known one is none. A running
+skydeck asks once per process and its start (again after a minute when python3 itself failed), and a
+reconcile does not ask when the process's launch command is stored and its session is the known one.
+The terminal of its standard input: the `tty` of `ps`. Free memory: the free, inactive, speculative
+and purgeable pages of `vm_stat`. A port's listener: `netstat -an`, since `lsof` without root lists
+only the user's own. Another user's arguments cannot be read.
 
 "Does not exist" means exactly that: the file is not there. When the boot id or
 `/proc/<pid>/stat` cannot be read for another reason (no permission, too many open files), the
@@ -1043,7 +1045,7 @@ lock's rule (7.6: recorded after restore took the lock, and dated at or after th
 or up to 5 seconds before it),
 checking once a second, for at most
 `restoreStartTimeoutSeconds` (default 120) counted from the start of the batch. Before each batch
-it reads `MemAvailable` from `/proc/meminfo` and stops (exit 5) when it is below
+it reads `MemAvailable` from `/proc/meminfo` (a Mac: 5.5) and stops (exit 5) when it is below
 `restoreMinFreeMb` (default 4096; a value that cannot be read counts as enough), listing what was
 not started. From the moment a session's tab is opened until restore stops waiting for it,
 restore renews the session's lock — before it opens each further tab of the batch, and at every

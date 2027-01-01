@@ -31,6 +31,8 @@ const PID_MAX = 99_999;
 const RUN_LIMIT_MS = 2000;
 /** A snapshot of all processes answers for this long; the window's tick is a second. */
 const SNAPSHOT_MS = 1000;
+/** When python3 itself failed, its arguments are asked for again only after this long. */
+const PYTHON_AGAIN_MS = 60_000;
 /** All processes of a busy Mac fit many times over; spawnSync's own limit is 1 MiB. */
 const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 
@@ -59,14 +61,8 @@ export function runMacProgram(
   };
 }
 
-/**
- * Prints the arguments of process argv[1] in hex, each followed by a zero byte, from the kernel's
- * KERN_PROCARGS2 (49 under CTL_KERN 1; KERN_ARGMAX is 8): the count, the program's path filled with
- * zeros to 8 bytes, the arguments, then the environment. Where the arguments start is counted, not
- * searched: an empty first one would look like the filling, and a variable be taken for the last.
- * Any other form, a process that is gone or another user's: exit 1.
- */
-export const ARGUMENTS_PY = `import ctypes, sys
+/** Puts the kernel's KERN_PROCARGS2 of process argv[1] into `raw`; exit 1 when it gives none. */
+const ASK_PY = `import ctypes
 libc = ctypes.CDLL(None)
 def ask(mib, buffer, size):
     size = ctypes.c_size_t(size)
@@ -78,7 +74,15 @@ ask((1, 8), ctypes.byref(most), 4)
 buffer = ctypes.create_string_buffer(most.value)
 size = ask((1, 49, int(sys.argv[1])), buffer, most.value)
 raw = buffer.raw[:size]
-count = int.from_bytes(raw[:4], sys.byteorder)
+`;
+
+/**
+ * Prints the arguments in `raw` in hex, each followed by a zero byte. `raw` holds the count, the
+ * program's path filled with zeros to 8 bytes, the arguments, then the environment. Where the
+ * arguments start is counted, not searched: an empty first one would look like the filling, and a
+ * variable be taken for the last. Any other form: exit 1.
+ */
+export const ARGUMENTS_OF_RAW_PY = `count = int.from_bytes(raw[:4], sys.byteorder)
 end = raw.find(b'\\0', 4)
 start = 4 + (end - 4) // 8 * 8 + 8
 parts = raw[start:].split(b'\\0', max(count, 0))
@@ -86,6 +90,8 @@ if end < 5 or count < 1 or raw[end:start].strip(b'\\0') or len(parts) <= count:
     sys.exit(1)
 sys.stdout.write(b''.join(part + b'\\0' for part in parts[:count]).hex())
 `;
+
+const ARGUMENTS_PY = `import sys\n${ASK_PY}${ARGUMENTS_OF_RAW_PY}`;
 
 /** Why an answer is not one: the error's code, the exit status, or that a signal ended it. */
 function why(answer: MacAnswer): string {
@@ -152,7 +158,10 @@ export function macProc(
   let bootId: string | null = null;
   let snapshot: { atMs: number; processes: Map<number, Known> } | null = null;
   /** By pid, for the process that started then: they are asked at every reconcile. */
-  const commandLines = new Map<number, { lstart: string; bytes: Uint8Array | null }>();
+  const commandLines = new Map<
+    number,
+    { lstart: string; bytes: Uint8Array | null; untilMs: number }
+  >();
 
   /** `sysctl -n <name>`; null when the system has no such value. */
   const sysctl = (name: string): string | null => {
@@ -244,7 +253,7 @@ export function macProc(
         return null;
       }
       const known = commandLines.get(pid);
-      if (known?.lstart === lstart) {
+      if (known?.lstart === lstart && nowMs() < known.untilMs) {
         return known.bytes;
       }
       const answer = python(['-I', '-c', ARGUMENTS_PY, String(pid)]);
@@ -253,7 +262,10 @@ export function macProc(
       for (const old of commandLines.keys()) {
         if (snapshot?.processes.has(old) !== true) commandLines.delete(old);
       }
-      commandLines.set(pid, { lstart, bytes });
+      // The program's own no stays; a python3 that is missing, slow or killed may answer later.
+      const answered = answer?.code === 0 || (answer?.code === 1 && answer.error === undefined);
+      const untilMs = answered ? Number.POSITIVE_INFINITY : nowMs() + PYTHON_AGAIN_MS;
+      commandLines.set(pid, { lstart, bytes, untilMs });
       return bytes;
     },
     memAvailableMb() {

@@ -41,8 +41,9 @@ grep -c skydeck-hook "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
   nvm): take the highest version (`ls` puts v24.9 after v24.19). None: the human installs one.
 - `claude` missing: STOP; it must be installed and run once on this side (no folder in the `ls`:
   they run it once); any version goes on (the guide names 2.1.3xx). No `git`: theirs to install.
-- `python3` 3.9 or newer (only for the window's terminals) and `gh` (only for the status of pull
-  requests and GitHub issues) are optional: tell the human what is missing, and go on.
+- `python3` 3.9 or newer (only for the window's terminals, on a Mac also a session's flags) and `gh`
+  (only for the status of pull requests and GitHub issues) are optional: tell the human what is
+  missing, and go on.
 - Without skydeck: `skydeck: missing`, `No such file or directory` for the skydeck paths (nvm's
   folder too, without nvm), a count of 0 or no settings file. Installed (the link
   `~/.local/bin/skydeck`, whose `->` names its checkout, or a count above 0): STOP and run nothing

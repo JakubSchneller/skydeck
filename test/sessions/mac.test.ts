@@ -1,6 +1,6 @@
-// Sessions on a Mac, from what its programs print (src/platform/mac.ts, made-up answers): the hook's
-// spool file and Claude Code's live file name one process, a restart gives a boot id that brings
-// the restore offer, and the arguments read from a process tell its flags and a copy.
+// Sessions on a Mac, from what its programs print (src/platform/mac.ts, made-up answers): the
+// hook's spool file and Claude Code's live file name one process, a restart gives a boot id that
+// brings the restore offer, and the arguments read from a process tell its flags and a copy.
 import assert from 'node:assert/strict';
 import { copyFileSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -37,7 +37,7 @@ const LSTART = 'Thu Nov 12 08:59:58 2026';
 const START = Date.UTC(2026, 10, 12, 8, 59, 58) / 1000;
 
 /** A Mac started as `boot` on which `claude` alone runs with `argv`, or nothing (null). */
-function mac(boot: string, argv: readonly string[] | null): Proc {
+function mac(boot: string, argv: readonly string[] | null, asked: () => void = () => {}): Proc {
   const running = argv === null ? '' : ` ${PID}     1 ttys003  ${LSTART}    \n`;
   const answer = (stdout: string) => ({ code: 0, stdout, stderr: '' });
   return macProc(
@@ -49,7 +49,10 @@ function mac(boot: string, argv: readonly string[] | null): Proc {
       ),
     () => 0,
     (pid) => pid === 1 || (pid === PID && argv !== null),
-    () => answer(Buffer.from((argv ?? []).map((arg) => `${arg}\0`).join('')).toString('hex')),
+    () => {
+      asked();
+      return answer(Buffer.from((argv ?? []).map((arg) => `${arg}\0`).join('')).toString('hex'));
+    },
   );
 }
 
@@ -63,7 +66,12 @@ function running(t: TestContext, argv: readonly string[]): { d: TestDeck; deck: 
   copyFileSync(fixture('sessions/mac-busy.json'), live);
   const seconds = Number(T0 / SEC) - 10; // reconcile leaves one just written for later
   utimesSync(live, seconds, seconds);
-  return { d, deck: deckWith(d.deck, { proc: mac(BEFORE, argv) }) };
+  return { d, deck: onThisMac(d.deck, mac(BEFORE, argv)) };
+}
+
+function onThisMac(deck: Deck, proc: Proc): Deck {
+  const { platform, ...rest } = deckWith(deck, { proc });
+  return { ...rest, platform: { ...platform, system: 'mac' } };
 }
 
 describe('sessions on a Mac', () => {
@@ -146,5 +154,21 @@ describe('sessions on a Mac', () => {
       deck.store.links().map((link) => [link.kind, link.fromSession, link.toSession]),
       [['copy', S2, S1]],
     );
+  });
+
+  test('the next command asks for no arguments that are stored; for a session new to the process it does', (t) => {
+    const { d, deck } = running(t, ['claude', '--verbose']);
+    assert.deepEqual(reconcile(deck), { observed: 1 });
+    let asked = 0;
+    const count = (): void => void asked++;
+    const next = onThisMac(d.deck, mac(BEFORE, ['claude', '--verbose'], count));
+    assert.deepEqual(reconcile(next), { observed: 0 });
+    assert.equal(asked, 0);
+
+    const live = join(d.deck.places.claudeHome, 'sessions', `${PID}.json`);
+    writeFileSync(live, readFileSync(live, 'utf8').replace(S1, S2));
+    utimesSync(live, Number(T0 / SEC) - 5, Number(T0 / SEC) - 5);
+    assert.deepEqual(reconcile(next), { observed: 1 });
+    assert.equal(asked, 1);
   });
 });
