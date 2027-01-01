@@ -153,6 +153,7 @@ jobs:
         with:
           node-version: '24'
           cache: npm
+      - run: brew install tmux # for the tests of watching a tmux session
       - run: npm ci
       - run: npm test
         timeout-minutes: 20
@@ -208,6 +209,7 @@ jobs:
         with:
           node-version: '24'
           cache: npm
+      - run: brew install tmux # for the tests of watching a tmux session
       - run: npm ci
       - run: npx playwright install chromium
       - run: npm run test:page
