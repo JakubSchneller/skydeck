@@ -9,7 +9,7 @@
 import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { IS_MAC } from './mac.ts';
+import { FIRST_RUN, firstRun, IS_MAC } from './mac.ts';
 import type { Sandbox } from './sandbox.ts';
 
 /** What the stand-in prints before it reads each line. */
@@ -109,7 +109,7 @@ export function loginShellStandin(
   writeFileSync(
     path,
     `#!/bin/sh
-# The tests' stand-in for a fresh login shell: sh runs it as a script, so no profile is read.
+${FIRST_RUN}# The tests' stand-in for a fresh login shell: sh runs it as a script, so no profile is read.
 i=1
 while [ -e '${runs}/'$i.args ]; do i=$((i + 1)); done
 run='${runs}/'$i
@@ -121,6 +121,7 @@ ${script.after ?? ''}
 `,
   );
   chmodSync(path, 0o755);
+  firstRun(path);
   return {
     path,
     starts() {
