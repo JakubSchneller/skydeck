@@ -2,12 +2,11 @@
  * The stand-in program of plan 2.4 (S2 17.1): what every test that starts a program puts into
  * `claudeCommand` instead of the real `claude`. The program is `test/fixtures/standin/standin.ts`.
  */
-import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { IS_MAC } from './mac.ts';
+import { FIRST_RUN, firstRun } from './mac.ts';
 import type { Sandbox } from './sandbox.ts';
 
 const STANDIN = fileURLToPath(new URL('../fixtures/standin/standin.ts', import.meta.url));
@@ -83,12 +82,9 @@ export function standinCommand(s: Sandbox, options: { wrapper?: boolean } = {}):
   const run = `${shellWord(process.execPath)} ${shellWord(STANDIN)} "$@"`;
   const body = options.wrapper === true ? `${run}\nexit $?\n` : `exec ${run}\n`;
   const script = join(s.bin, 'claude-standin');
-  const checked = IS_MAC ? '[ "$1" = --checked ] && exit 0\n' : '';
-  writeFileSync(script, `#!/bin/sh\n${checked}${body}`);
+  writeFileSync(script, `#!/bin/sh\n${FIRST_RUN}${body}`);
   chmodSync(script, 0o755);
-  // A Mac checks a new program at its first run, a second or more on a busy one. Left to the test,
-  // that run is a session whose start comes after what the test does to it.
-  if (IS_MAC) spawnSync(script, ['--checked']);
+  firstRun(script);
   s.link(...PROGRAMS.filter((program) => !present(join(s.bin, program))));
   return script;
 }

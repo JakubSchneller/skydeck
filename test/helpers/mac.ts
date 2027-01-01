@@ -33,3 +33,13 @@ export function macProcStart(pid: number): number | null {
   const text = psField(pid, 'lstart');
   return text === null ? null : procStartFromLstart(text, 'utc');
 }
+
+/**
+ * For a program a test writes: its first line after `#!/bin/sh`, and the run that uses it. A Mac
+ * checks a new program at its first run, which takes from 0.3 s to some seconds on a busy one; that
+ * is not to fall into what a test measures.
+ */
+export const FIRST_RUN = IS_MAC ? '[ "$1" = --first-run ] && exit 0\n' : '';
+export function firstRun(program: string): void {
+  if (IS_MAC) spawnSync(program, ['--first-run']);
+}
