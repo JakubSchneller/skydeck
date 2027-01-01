@@ -23,8 +23,9 @@
 /** @import { IBufferRange, ILink, ILinkHandler, ITheme } from '@xterm/xterm' */
 /**
  * What `show` reads of a terminal: a session terminal's `list.terminals` entry, or (issue #199) a
- * session's shell's `list.shells` entry, which the page shows in a second view.
- * @typedef {Pick<TerminalPayload, 'id' | 'state' | 'cols' | 'rows' | 'ownsSize'>} ShownPayload
+ * session's shell's `list.shells` entry, which the page shows in a second view, or a watch's
+ * `list.watches` entry (S2 7.11), which is `readOnly`: typing in it does nothing.
+ * @typedef {Pick<TerminalPayload, 'id' | 'state' | 'cols' | 'rows' | 'ownsSize'> & { readOnly?: boolean }} ShownPayload
  */
 import { Terminal } from '../vendor/xterm/xterm/lib/xterm.mjs';
 import { SearchAddon } from '../vendor/xterm/addon-search/lib/addon-search.mjs';
@@ -114,6 +115,7 @@ const URL_PATTERN = /https?:\/\/[A-Za-z0-9\-._~:/?#[\]@!$&*+,;=%()']+/g;
  * @property {boolean} replay after a snap, until the terminal's first record
  * @property {boolean} over its program is over (S2 7.8): dimmed, takes no input
  * @property {boolean} owner whether this page owns the size (S2 8.2.6)
+ * @property {boolean} readOnly a watch (S2 7.11): what is typed in it goes nowhere
  * @property {string} state
  * @property {Map<string, Notice>} notices by kind
  * @property {Set<string>} dismissed `<kind>:<text>` of the gap and newer-keeper notices the user
@@ -252,6 +254,7 @@ export function createTerminalView(root, deps) {
       replay: false,
       over: false,
       owner: true,
+      readOnly: payload.readOnly === true,
       state: payload.state,
       notices: new Map(),
       dismissed: new Set(),
@@ -303,6 +306,26 @@ export function createTerminalView(root, deps) {
     });
     xterm.onBinary((data) => sendInput(t, data, true));
     xterm.open(screen);
+    // Issue #252: under the program's mouse reporting a Ctrl+click on a link is the page's alone, or
+    // a program that opens links itself opens it a second time. xterm.js reports a press from its
+    // outer element, so the press stops below it, on the element where xterm.js's link code listens
+    // too; the release and the drag are reported only after a reported press. With another button
+    // down that press was reported and the release would be too, so the whole click goes through.
+    const linkLayer = xterm.element?.querySelector('.xterm-screen');
+    linkLayer?.addEventListener('mousedown', (event) => {
+      if (
+        event instanceof MouseEvent &&
+        event.buttons === 1 && // the left button, and no other one down
+        event.ctrlKey &&
+        !event.shiftKey &&
+        xterm.modes.mouseTrackingMode !== 'none' &&
+        linkLayer.classList.contains('xterm-cursor-pointer')
+      ) {
+        event.stopPropagation();
+        event.preventDefault();
+        xterm.focus();
+      }
+    });
     // Issue #184: a press that starts a selection, and where the selection was before it. In the
     // capture phase: before xterm.js's own listeners (one of which stops the event when Shift
     // forces a selection under the program's mouse reporting).
@@ -871,7 +894,7 @@ export function createTerminalView(root, deps) {
     } else {
       dropNotice(t, 'reconnecting');
     }
-    t.hint.hidden = t.owner || t.over;
+    t.hint.hidden = t.owner || t.over || t.readOnly; // it says to type, which a watch cannot take
     t.box.classList.toggle('over', t.over);
   };
 

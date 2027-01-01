@@ -135,22 +135,45 @@ function element(tag, className, text) {
   return made;
 }
 
+/** The panels' key (S2 12.9), in the help only while there is a panel. @type {[string[], string]} */
+const PANEL_LINE = [
+  ['Ctrl+Shift+B'],
+  'the panel you used last, beside the terminal; again closes it. The window’s own keys work in a panel too; click in it to type there, Ctrl+Shift+L goes back to the terminal',
+];
+
+/**
+ * @param {[string[], string]} line
+ * @returns {HTMLElement}
+ */
+function lineOf([keys, what]) {
+  const line = element('div', 'help-line');
+  const names = element('span', 'help-keys');
+  for (const key of keys) {
+    names.append(element('kbd', '', key));
+  }
+  line.append(names, element('span', 'help-what', what));
+  return line;
+}
+
 /**
  * @param {HTMLElement} root
- * @param {{ tour: () => void }} deps  `tour`: `Take the tour` was pressed (app.js's gate decides)
+ * @param {{ tour: () => void, panels: () => boolean }} deps  `tour`: `Take the tour` was pressed
+ *   (app.js's gate decides); `panels`: whether there is a panel
  */
 export function createHelp(root, deps) {
+  const panelLine = element('div', 'help-panels');
   /** Whether what is drawn is a Mac's help: the welcome, which says it, comes after the page. */
   let drawn = false;
   const onMac = () => document.documentElement.dataset['system'] === 'mac';
-  root.replaceChildren(helpBox(deps, drawn));
+  root.replaceChildren(helpBox(deps, drawn, panelLine));
   root.hidden = true;
   return {
     toggle() {
       if (root.hidden && onMac() !== drawn) {
         drawn = onMac();
-        root.replaceChildren(helpBox(deps, drawn));
+        root.replaceChildren(helpBox(deps, drawn, panelLine));
       }
+      panelLine.replaceChildren(...(deps.panels() ? [lineOf(PANEL_LINE)] : []));
       root.hidden = !root.hidden;
     },
     hide() {
@@ -164,8 +187,9 @@ export function createHelp(root, deps) {
 /**
  * @param {{ tour: () => void }} deps
  * @param {boolean} mac
+ * @param {HTMLElement} panelLine  the line of the panels' key, empty while there is no panel
  */
-function helpBox(deps, mac) {
+function helpBox(deps, mac, panelLine) {
   const box = element('div', 'help-box');
   const title = element('div', 'help-title');
   title.append('Keys ', element('span', 'help-close', '· Ctrl+Shift+H closes this'));
@@ -185,15 +209,9 @@ function helpBox(deps, mac) {
     const part = element('div', 'help-section');
     part.dataset['zone'] = section.zone;
     part.append(element('div', 'help-heading', section.title));
-    const lines = mac && section.zone === 'terminal' ? MAC_TERMINAL : section.lines;
-    for (const [keys, what] of lines) {
-      const line = element('div', 'help-line');
-      const names = element('span', 'help-keys');
-      for (const key of keys) {
-        names.append(element('kbd', '', key));
-      }
-      line.append(names, element('span', 'help-what', what));
-      part.append(line);
+    part.append(...(mac && section.zone === 'terminal' ? MAC_TERMINAL : section.lines).map(lineOf));
+    if (section.zone === 'window') {
+      part.append(panelLine);
     }
     box.append(part);
   }

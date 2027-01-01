@@ -22,7 +22,7 @@ import {
   wrapSecret,
 } from '../../src/window/auth.ts';
 import { controlClient } from '../../src/window/client.ts';
-import type { ButtonView } from '../../src/window/protocol.ts';
+import type { ButtonView, ResultMessage } from '../../src/window/protocol.ts';
 import { S1, S2, S3, testPlatform } from '../../test/helpers/platform.ts';
 import { startTestServer } from '../../test/helpers/window.ts';
 import type {
@@ -63,6 +63,7 @@ export interface Logged {
  * WebSocket the page makes and what goes over it but pings and pongs, and the page's unload.
  */
 export const RECORDER = `(() => {
+  if (self !== top) return; // a panel's frame: no page of skydeck's, and it has no storage
   const KEY = 'skydeck-test-log';
   const log = (entry) => {
     const all = JSON.parse(sessionStorage.getItem(KEY) ?? '[]');
@@ -182,6 +183,29 @@ export async function showsText(
     if (pattern.test(text)) return text;
     if (performance.now() > deadline) {
       assert.fail(`${selector} shows ${JSON.stringify(text)}, not ${String(pattern)}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+/** Waits until the header's state dot is named `words`, its tooltip too, and, with `icon`, drawn as it. */
+export async function showsState(
+  page: Page,
+  words: string,
+  icon?: string,
+  timeout = PAGE_WAIT_MS,
+): Promise<void> {
+  const deadline = performance.now() + timeout;
+  for (;;) {
+    const [label, tip, drawn] = await page.evaluate(() => {
+      const dot = document.querySelector('#cards .header-state-icon');
+      return ['aria-label', 'title', 'data-icon'].map((name) => dot?.getAttribute(name) ?? null);
+    });
+    if (label === words && tip === words && (icon === undefined || drawn === icon)) return;
+    if (performance.now() > deadline) {
+      assert.fail(
+        `the state's dot is ${JSON.stringify(label)}, tooltip ${JSON.stringify(tip)} (${String(drawn)}), not ${JSON.stringify(words)} (${icon ?? 'any icon'})`,
+      );
     }
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
@@ -1159,6 +1183,8 @@ export interface EditWorld {
       sessionId?: string;
       ended?: boolean;
       buttons?: ButtonView[];
+      /** The other fields of the kind asked for, such as `panels`. */
+      more?: Partial<ResultMessage>;
     },
   ): void;
   /** Sends `list` now (unless `send` is false), and as the answer to every later `view`; a
@@ -1248,6 +1274,7 @@ export async function editWorld(
         sessionId: result.sessionId ?? null,
         ...(result.ended === undefined ? {} : { ended: result.ended }),
         ...(result.buttons === undefined ? {} : { buttons: result.buttons }),
+        ...result.more,
       });
     },
     list(list, options = {}) {

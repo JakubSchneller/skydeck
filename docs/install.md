@@ -586,15 +586,15 @@ for the sessions started after the change) and `Ticket address` (`ticketUrl`; sa
 when you leave the field, if you changed it; Esc closes Settings without saving it) — and **The
 window** — `Keep WSL running` (`window.keepAlive`; it counts `after a restart`,
 `skydeck window --restart`), `Typed commands start sessions in` (`terminal`), `Copy on select` (`window.copyOnSelect`, "Keys" in "Using
-the window"), `Shell startup file hint` (`window.envHint`, "When a shell startup file changed"
-below) and `Tell sessions about skydeck doctor` (`window.sessionHint`) — and **Updates** —
-`Check for updates` (`window.updateCheck`: `Off`, `Every 15
-minutes`, `Every hour`, `Every day`), with the last check and `Check now` under it ("The window says when there
-is one", in "Updating"). A value the file's rules refuse is refused beside it in their words
-(`"ticketUrl" must be null or an http or https address with {key} once, after its host`), and the
-file stays as it was.
+the window"), `One-line header` (`window.oneLineHeader`), `Shell startup file hint` (`window.envHint`, "When a shell startup file changed"
+below), `Tell sessions about skydeck doctor` (`window.sessionHint`) and, no setting, the row
+`skydeck as an app` (under that heading below) — and **Updates** — `Check for updates`
+(`window.updateCheck`: `Off`, `Every 15 minutes`, `Every hour`, `Every day`), with the last check
+and `Check now` under it ("The window says when there is one", in "Updating"). A value the file's
+rules refuse is refused beside it in their words (`"ticketUrl" must be null or an http or https
+address with {key} once, after its host`), and the file stays as it was.
 
-Every other key is under **Advanced (15 more settings)**, closed until you open it: there each key
+Every other key is under **Advanced (16 more settings)**, closed until you open it: there each key
 shows its value, its default and whether the file sets it. The keys marked `change` below are
 changed there (those marked `change, first` in the first part instead, as above), one at a time:
 `Save` (or Enter in its field), or `Default` to remove the key from the file. A key marked `shown`
@@ -765,7 +765,10 @@ is.
   three Windows programs, and only these, through interop: `msedge.exe` (the window),
   `rundll32.exe` (the links the window opens: it hands them to your default browser; with
   `window.links` `"edge"` they open with `msedge.exe` instead) and `wsl.exe` (the keep-alive). It
-  writes nothing on the Windows side; Edge writes its profile folder (below).
+  writes nothing on the Windows side unless you ask for the shortcut ("Start it from Windows"
+  below); Edge writes its profile folder (below).
+
+- **tmux 3.2 or newer**, optional: only to watch a session that runs in a tmux pane.
 
 Nothing is fetched or installed for the window. xterm.js, the terminal in the page, and its addons
 are committed in the repository under `vendor/`, with their licences and a list of their hashes
@@ -948,12 +951,15 @@ Limits:
 | `--print-url` | Makes sure the server runs and prints an address for any browser, `http://127.0.0.1:<port>/#t=<token>`, valid once and for 10 minutes; starts nothing on Windows. Paste it into a browser on this PC. In a normal browser tab the browser keeps Ctrl+W, Ctrl+T, Ctrl+N, Ctrl+Tab and their Shift forms, so the page names Ctrl+Shift+O for the previous session and shows a `+ New` button. |
 | `--new-window` | Opens another window, also when one is open. Several windows can be open at once. |
 | `--restart` | Stops the server and starts a new one; also a server of another checkout, or one that does not answer. Sessions keep running, and open windows reconnect by themselves: `skydeck's server restarted; your sessions kept running`. |
-| `--stop` | Stops the server and starts nothing: `stopped skydeck's window server; 2 terminals in the window keep running` (or `the window's server is not running`). Sessions keep running in their keepers; open windows say that the server is not answering. |
+| `--stop` | Stops the server and starts nothing: `stopped skydeck's window server; 2 terminals in the window keep running` (or `the window's server is not running`). Sessions keep running in their keepers; a watch of a session in tmux ends (`--restart` keeps it); open windows say that the server is not answering. |
 | `--new-secret` | Replaces skydeck's key, then opens a window as without options. Windows opened before cannot connect any more and say so: close them. For when skydeck says that its key may be known to another program (below). |
+| `--shortcut` | Writes (or renews) a shortcut to skydeck in the Windows Start menu, and starts nothing ("Start it from Windows" below). |
+| `--remove-shortcut` | Takes that shortcut away again. |
 
-`--stop` goes with no other option, and `--print-url` not with `--new-window`: either is a usage
-error (exit 2). Exit codes: 0, 1 (a failure; the line says what), 2 (usage). Standard output carries
-only the one result line; every other line goes to standard error, with the `skydeck: ` prefix.
+`--stop`, `--shortcut` and `--remove-shortcut` go with no other option, and `--print-url` not with
+`--new-window`: each is a usage error (exit 2). Exit codes: 0, 1 (a failure; the line says what), 2
+(usage). Standard output carries only the one result line (`--shortcut` and `--remove-shortcut`
+print what they did); every other line goes to standard error, with the `skydeck: ` prefix.
 
 Closing the window (its ×, Alt+F4) ends nothing: the server and every session keep running, and
 `skydeck window` opens a new window onto them. The server runs until `skydeck window --stop` or
@@ -963,7 +969,10 @@ Closing the window (its ×, Alt+F4) ends nothing: the server and every session k
 skydeck's server is not answering (since 14:02:11). Sessions in the window keep running unless WSL has stopped. To get back, open a WSL terminal and run: skydeck window
 ```
 
-and connects again by itself once a server runs.
+and connects again by itself once a server runs. With the shortcut in your Start menu ("Start it
+from Windows" below) it says `To get back, click skydeck in the Windows Start menu, or open a WSL
+terminal and run: skydeck window`; one made while the server ran is named after the server's next
+start.
 
 ### The profile folder
 
@@ -984,6 +993,111 @@ that cannot be read out. `skydeck doctor` prints the folder:
 ok       the window's Edge profile folder: C:\Users\you\AppData\Local\skydeck\edge-profile (derived)
 ```
 
+### skydeck as an app
+
+Optional: the window works the same without it. Edge draws its own title bar above the window's, and
+gives the page that place only when skydeck is installed as an app. Then there is one bar at the top
+instead of two: skydeck's, with the window's buttons at its right end.
+
+1. In the window, open Settings (the gear). The last row of the group **The window** is `skydeck as
+   an app`: click `Install`.
+2. Edge asks; confirm. The open window becomes the app at once, with everything in it going on. When
+   Edge offers to pin the app or to start it with Windows, say no: Edge's icon opens the app only
+   while skydeck's server runs. The shortcut of the next step also starts the server.
+3. The row now has the button `Add shortcut`: it puts skydeck into your Windows Start menu ("Start it
+   from Windows" below). Then it says how to pin it, and it is gone the next time you open Settings.
+   Leave it if you want no shortcut.
+
+From then on `skydeck window` finds the app by itself and opens it. Nothing is configured, and
+nobody else's window changes.
+
+**The row has no `Install`?** It then says what holds:
+
+- `Installed`: skydeck is installed in this profile, and this window is a plain one. Close it and
+  run `skydeck window`.
+- `Not from this tab`: the page is in a browser tab. Install it from the window that `skydeck
+  window` opens: an app installed from a tab lands in your own Edge profile, where the page has no
+  key and `skydeck window` never looks.
+- `No shortcut yet`: this is the app, and the place in the Start menu is taken, by another skydeck's
+  shortcut or by a file skydeck did not write. Neither is replaced by a click; the line below says
+  which it is and what to do.
+- `No shortcut from here`: skydeck cannot tell where your shortcut goes or what it must start; the
+  line below says why. In a WSL terminal, `skydeck window --shortcut` may still do it.
+- `Not offered now`: Edge offers it once per page load, and not again right after a no. Press F5 and
+  look again. If it stays so, use Edge's own menu in the window: `…`, then More tools, Apps, Install
+  this site as an app. If that is missing or grey too, your company's policy may forbid installing
+  apps: the plain window stays, and nothing else is lost.
+
+**Two bars still show?** Edge lets you turn the app's own title bar off and on, with a small arrow
+in that bar, left of the window's buttons. Click it once to hide the bar; Edge should remember it.
+(This is from Microsoft's description of such apps. In the Edge tried here the app had one bar at
+once.)
+
+The empty part of the bar, the name, the counts and the notices move the window; the buttons do
+not. In a narrow window the counts and notices are cut short first, then the keys in `Switch…`, then
+the labels; every button stays, and a button cut short says itself whole in its tooltip.
+
+**To take it away again**, press Win+R and enter
+`msedge --user-data-dir="<profile folder>" --new-window about:blank` with the folder `skydeck
+doctor` prints (without the `(derived)`), then open `edge://apps` in that Edge and remove skydeck
+there. When Edge says an existing instance runs with elevated privileges, answer Yes: the window's
+Edge restarts, and the sessions keep running. `skydeck window` then opens the plain window at once.
+To keep the app and open the plain window all the same, set `window.appId` to `"off"`.
+
+If you followed the older steps here and set `window.appId` to an id, it goes on working; you can
+take the key out, since the app is found without it.
+
+### Start it from Windows: a shortcut
+
+Optional too. In the installed app, click `Add shortcut` in Settings (above). Or, with the app or
+without it, in a WSL terminal of your own:
+
+```sh
+skydeck window --shortcut
+```
+
+It writes a shortcut named `skydeck` into your Start menu, starts nothing now, and says what it did:
+
+```
+wrote C:\Users\you\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\skydeck.lnk
+wrote C:\Users\you\AppData\Local\skydeck\skydeck-shortcut.ico
+A click on the shortcut runs: %windir%\System32\wsl.exe -d Ubuntu -u you --exec /bin/sh "/home/you/skydeck/bin/skydeck-shortcut"
+It starts WSL and the window's server when they do not run, and opens the window.
+To keep it on the taskbar: open Start, type skydeck, right-click it, Pin to taskbar. To take it away: skydeck window --remove-shortcut
+```
+
+These two files (and the folder of the second, when it is not there yet) are all skydeck ever writes
+on the Windows side.
+
+A click does what `skydeck window` does in a terminal, also when WSL is off or the server does not
+run: a small terminal window shows for some seconds, then it closes and the window is there. With a
+window open already, nothing new opens: the terminal says `skydeck is already open. Look for it on
+the taskbar. This window closes by itself.` for 3 seconds. When something goes wrong the terminal stays, says what and
+what to do, and closes when you press Enter.
+
+- **The pin and the window are two buttons on the taskbar.** That is on purpose: a click on the pin
+  always runs `skydeck window`, so it also brings back a window whose server was gone.
+- **The environment.** The click starts your login shell (bash, zsh or fish) with its startup files,
+  so the server it starts gets what a terminal of yours has. One limit: there is no terminal behind
+  the startup files then, so what one of them sets only when it runs in a terminal (`[ -t 0 ]`,
+  `tty -s`) is missing, and a question in one gets no answer: the file goes on without it. Only
+  zsh can still ask, with `read -q` for one (`compinit`'s question about insecure directories does):
+  the question is in the small terminal window, and the start waits for your key there. If a session
+  lacks something, start the server from a terminal: `skydeck window --restart`.
+- **After you moved skydeck's folder**, or renamed the distribution, run `skydeck window --shortcut`
+  again: it renews its own shortcut. Unpin the old pin and pin the shortcut anew.
+- **Several distributions or checkouts** share your one Start menu, so there is one shortcut: the
+  last `--shortcut` wins, and says what the shortcut started before. The button in Settings never
+  takes over another skydeck's shortcut: the row says so and names the command. A file named `skydeck.lnk` that
+  skydeck did not write is never replaced: the command names it and stops.
+- **When Windows programs cannot be started from your WSL** (interop is off), the shortcut is
+  written all the same, but a click can only start the server, and the terminal says that Edge could
+  not be started. Open the window with `skydeck window --print-url` then.
+
+`skydeck window --remove-shortcut` takes both files away again, and so does `skydeck uninstall`. A
+pin on the taskbar is Windows' own copy: unpin it yourself. The bar of a window whose server is gone
+names the shortcut when it was there as the server started.
+
 ### The `window` keys
 
 In `config.json` ("Configuration" above), all optional; "In the window" and "Applies" as there:
@@ -993,10 +1107,12 @@ In `config.json` ("Configuration" above), all optional; "In the window" and "App
 | `window.port` | `47613` | shown | after the window restarts | The server's port on `127.0.0.1`: a whole number from 1 to 65535. Keep it unchanged once windows were opened: a window keeps its key per port, so after a change the old windows cannot connect (close them) and `skydeck window` opens a new one. |
 | `window.edge` | `"/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"` | shown | after the window restarts | The Edge program: an absolute path in WSL. With `window.links` `"edge"` the links the window opens open with it too, in your own Edge profile. |
 | `window.profileDir` | `null` | shown | `skydeck window`, at its next run | The window's Edge profile folder: an absolute Windows path (`C:\…`, every backslash doubled in JSON). `null`: found as above. |
+| `window.appId` | `null` | shown | `skydeck window`, at its next run | Which installed app `skydeck window` opens ("skydeck as an app" above). `null`: skydeck's own when you installed it, found by itself, else the plain window. `"off"`: always the plain window. An Edge app id (32 letters from a to p): that app; when it is not in the window's profile, the plain window opens and a line says so. Anything else: `<file>: "window.appId" must be an Edge app id (32 letters a to p), "off" or null`. |
 | `window.keepAlive` | `"wsl"` | change, first | after the window restarts | `"wsl"`: the server keeps WSL running while the window has anything running (below). `"off"`: it does not; for use with `instanceIdleTimeout=-1`: without it, WSL stops 15 seconds after its last Windows terminal closes, ending every session in the window. |
 | `window.links` | `"default"` | change, first | at once | Where the links the window opens go — a Ctrl+click on an address in a terminal, a pull request in the list or the header, the ticket chip. `"default"`: your Windows default browser, where you are logged in (skydeck runs `rundll32.exe url.dll,FileProtocolHandler <address>`). `"edge"`: your own Edge profile (`window.edge`). Anything else: `<file>: "window.links" must be "default" or "edge"`. When `rundll32.exe` cannot be started from WSL at all (the file is missing, interop is off), the key bar says `the link could not be opened: the default browser could not be started (window.links "edge" opens links in Edge)`; when Windows stops it afterwards (privilege management), nothing opens and nothing is said: then set `"edge"`. With `"default"` each link is one start of `rundll32.exe url.dll,FileProtocolHandler`, which a managed PC's security monitoring may record; with `"edge"` skydeck starts Edge itself and does not use that program. |
 | `window.updateCheck` | `"hourly"` | change, first | at once | How often the window's server looks for a newer skydeck by itself, with a `git fetch` of skydeck's own checkout; the title bar says `Update available` while one is known ("Updating" below), and nothing is applied without a click. `"hourly"`: when it starts, then an hour after its last check; `"15min"`: every 15 minutes; `"daily"`: once a day (each also an hour after a check that failed, 15 minutes with `"15min"`). `"off"`: it does not look by itself; Check now in Settings still does. A file that says `"daily"` or `"off"` keeps it. Anything else: `<file>: "window.updateCheck" must be "off", "15min", "hourly" or "daily"`. |
 | `window.copyOnSelect` | `true` | change, first | at once | `true`: a selection you make with the mouse in the window's terminal is copied to the clipboard as you let go of the button, the same text Ctrl+Shift+C copies ("Keys" in "Using the window"); every open window uses the new value from its next selection. `false`: only Ctrl+Shift+C copies. `true` or `false` without quotes; anything else: `<file>: "window.copyOnSelect" must be true or false`. |
+| `window.oneLineHeader` | `false` | change, first | at once | `true`: the session's header is one line: the times, where the title comes from, the start flags and the hints of an empty note and of no pull request are left out. In a narrower window parts leave the line whole: the directory first, then the note, the short id, the open pull requests, `Restart`, `Unread`, `Park` and `Shell`; under about 1,120 px of window, with the list 400 px wide, the header has its four lines. `false`: four lines. `true` or `false` without quotes; anything else: `<file>: "window.oneLineHeader" must be true or false`. |
 | `window.webAddresses` | `"links"` | change, first | at the next session started in the window; a running session keeps its way | How Claude Code shows a web address in the window's terminals. `"links"`: skydeck starts Claude Code with `FORCE_HYPERLINK=1`, so an address is drawn in blue as a link (Ctrl+click opens it) and a link with its own text shows that text alone; after a reattach such a link keeps its text, not its address. `"text"`: skydeck leaves `FORCE_HYPERLINK` alone, and addresses are plain text, as in a terminal Claude Code does not know. Also the way out when a command Claude Code runs writes its links with their address hidden (some Node tools follow `FORCE_HYPERLINK` even into a pipe). A `FORCE_HYPERLINK` you set yourself, in the environment you start the window from, wins either way. `"links"` or `"text"`; anything else: `<file>: "window.webAddresses" must be "links" or "text"`. |
 | `window.envHint` | `"on"` | change, first | at once | `"on"`: the window shows a bar when a startup file of your login shell changed after the window's server took its environment, and says how to apply the change ("When a shell startup file changed" above). `"off"`: no bar, and the window does not look. `skydeck doctor`'s line does not follow it. `"on"` or `"off"`; anything else: `<file>: "window.envHint" must be "on" or "off"`. |
 | `window.sessionHint` | `"on"` | change, first | at the next session or shell started in the window; a running one keeps what it got | `"on"`: a session that starts in a terminal of the window (a first start, a resume, after `/clear`, after a compaction) is told, in one line of context, that its environment is a copy taken when the window's server started and that `skydeck doctor` says why a command fails only there. skydeck starts the window's programs and shells with `SKYDECK_WINDOW=1` for it. `"off"`: they get `SKYDECK_WINDOW=quiet`, and a session is told nothing. A session in any other terminal is never told. It needs the hook entry `skydeck install` writes now. `"on"` or `"off"`; anything else: `<file>: "window.sessionHint" must be "on" or "off"`. |
@@ -1100,8 +1216,12 @@ effect.
 - **A running session** of the window: a click shows its terminal; `r` in the list (or `Restart`
   in the header) ends `claude` and resumes it in its place, with the same flags or other ones
   ("Restarting a session" below). A session that runs in another
-  terminal shows a card instead: it cannot be shown in the window. Once you `/exit` it there, it
-  can be resumed here. A session in Claude Code's background has no terminal at all. For one sent
+  terminal shows a card instead. When that terminal is a tmux pane, `Watch (read-only)` on the card
+  shows it here: nothing you type reaches it, and your tmux window keeps its size while you are
+  attached to that tmux session. When nobody is, the tmux window takes the watch's size and keeps
+  it until you attach again. `Stop` ends the watch. While it runs, `tmux ls` also lists a `skydeck-watch-…`
+  session grouped with yours. Once you `/exit` it there, it can be resumed here. A session in
+  Claude Code's background has no terminal at all. For one sent
   there with ←, its row (once it is listed: an empty copy is not, see the next point) says
   `running in Claude Code's background`, and its card says to run `claude agents` in a terminal to
   see it or end it. The same is expected for the other ways into the background (`/bg`, `claude
@@ -1252,10 +1372,10 @@ header:
 | Edit | In the list | In the header |
 |---|---|---|
 | the label | `l` or F2 | a click on the title |
-| the group | `g` | ✎ beside the group chip, or `+ group` while there is none |
+| the group | `g` | ✎ beside the group chip, or `+G` while there is none |
 | the note | `n` | `Note`, or a click on the note's line |
-| the ticket | `t` | `Ticket` (`+ ticket` while none is set), beside `Pull requests` |
-| the pull requests | `p` | `Pull requests` (`+ PR` while none is attached) |
+| the ticket | `t` | `Ticket` (`+ ticket` while none is set), beside `PRs` |
+| the pull requests | `p` | `PRs` (`+ PR` while none is attached) |
 | done, undone | `d` | `Done` (`Undone` for a session marked done) |
 | park, unpark | `k` | `Park` (`Unpark` for a parked session) |
 | unread, read ("Which sessions need you") | `e` | `Unread` (`Read` for a session marked unread, finished or ended) |
@@ -1268,11 +1388,13 @@ its button in the header — the N of `Note`, the d of `Undone`, the k of `Park`
 letters also need the list to show the selected session: while a filter hides it, its keys say
 `no session selected` and its header shows no underline (`Carry over` keeps its C).
 
-**The header** has four lines, the same height for every session and every window width; each
-is one line, cut with an ellipsis when it is long:
+**The header** has four lines, the same height for every session and every window width (one line
+in a window wide enough for it with `One-line header` on, `window.oneLineHeader` above); each is one
+line, cut with an ellipsis when it is long:
 
-1. the title, the group chip with its ✎ (or `+ group`), the state, `Note`, `Restart` (only for a
-   session running in a terminal of the window that is not marked done; see below), `Done`,
+1. the state's dot (the list's; point at it for its words), the title, the group chip with its ✎
+   (or `+G`), `Note`, `Restart` (only for a session running in a terminal of the window that
+   is not marked done; see below), `Done`,
    `Park` and `Unread` (or `Read`). In a narrow right side the buttons give way rather than being
    cut: with the list 400 px wide, a window up to about 878 px wide shows no `Restart`, one up to
    about 810 px no `Unread` or `Read`, and one up to about 718 px no `Park` or `Unpark`; `r`, `e`,
@@ -1296,7 +1418,7 @@ is one line, cut with an ellipsis when it is long:
    that status alone, in its colour, the group chip naming the ticket —; then the pull
    requests: the window's chip (below), the open ones side by side as far as they fit
    (`acme/web #7 · failing`; a click opens one in your default browser), and at the right end
-   `+ ticket` (`Ticket` while one is set) and `Pull requests`; while none is attached, `no pull
+   `+ ticket` (`Ticket` while one is set) and `PRs`; while none is attached, `no pull
    request` and `+ PR`. When the line is short of room the pull requests give way before the
    ticket;
 4. the note's first line, with ` …` after it when there is more, or `no note`.
@@ -1465,7 +1587,7 @@ start). `r` on any other session says in a toast why it cannot be restarted
 (not running in this window, marked done, a terminal skydeck cannot end). There is no `skydeck
 restart` command: in a terminal of your own, end `claude` and run `skydeck resume`.
 
-**The pull-request dialog** (`p` in the list, `Pull requests` or `+ PR`) lists every attached pull
+**The pull-request dialog** (`p` in the list, `PRs` or `+ PR`) lists every attached pull
 request on a line of its own: `acme/web #7 · approved, green · checked 4m ago` (or `checks failing`,
 `changes requested`, `checks pending`, `review required`, `unresolved comments`, `draft`, `blocked`,
 `checks passing`, `open`; `not fetched` until it is first read). They say what GitHub waits for
@@ -1832,6 +1954,7 @@ an ended row that is not running has the two lines too:
 | The second line | Why | It goes |
 |---|---|---|
 | `needs you · <detail> · 3m` (`needs you · 3m` without a detail), in the waiting colour | Claude Code asks: a permission prompt or a question is open in the session. The detail is what Claude Code says it waits for, cut at 120 characters with `…`. | when the prompt or the question is closed, wherever you answer it |
+| `needs you · not ready: it may be asking you something · 1m`, in the same colour | a new session of the window has not reported 20 seconds after its start: Claude Code may be asking whether you trust the folder, or it starts slowly | when it reports, or when its program ends |
 | `finished · not seen · 2m`, in green | its turn ended while you were not looking at it, and it is idle | when you have seen it (below), when its next turn starts, or when it stops running |
 | `ended unexpectedly · not seen · 2m`, in the crash colour | the program of its terminal in the window ended, but not the normal way (as `/exit` ends it): `claude` crashed or was killed, or the terminal's keeper died | when you have seen it |
 | `marked unread · 2m`, in blue | you marked it unread (`e` or `Unread`, below), running or not | when you come back to it (below), or with `e` or `Read` |
@@ -2012,7 +2135,8 @@ window's own Resume and New do: through the same checks, with the same refusals 
 window`: exit 4; what `skydeck new` refuses, and what a resume's flags may not hold: exit 2). The
 command prints on stderr the lines
 `skydeck resume` or `new` would print (such as `skydeck: original flags unknown; resuming with
-defaults`), and exits with its code. `--here`, `--tab` and `--window` exclude each other: two of
+defaults`), and exits with its code; `new` also prints `started <id> <label>` on stdout once the
+session started. `--here`, `--tab` and `--window` exclude each other: two of
 them are a usage error, exit 2 (`skydeck: --here and --window cannot be used together`).
 
 - **It never starts the window's server**: run `skydeck window` first (the lines when it is not
@@ -2031,7 +2155,10 @@ them are a usage error, exit 2 (`skydeck: --here and --window cannot be used tog
   window, as `skydeck window` does not run there either. It can still start the session in your
   window while the server runs, and with no window open it says `skydeck: no window is open; run
   skydeck window in a terminal of your own`. So an agent's shell can start a session in your
-  window.
+  window, within limits: `new` there works only with the window and only for a session of the window,
+  which can lead at most 4 running ones; it needs a label, takes no task and only a few flags, and
+  says whether the new session is ready ([lead-sessions.md](lead-sessions.md)). `resume` there takes
+  no `--`: the session keeps the flags it was started with.
 
 **`"terminal": "window"`** in `config.json` (create the file as `{ "terminal": "window" }` when
 there is none) makes the window the place for every command:
@@ -2296,6 +2423,26 @@ commands.) Every other text lists
 sessions only (` >restore`, with a space first, looks for the word `>restore`), so the offer is
 never one Enter away.
 
+#### Panels
+
+A panel is a small page to the right of the terminal that you, Claude or somebody on GitHub wrote.
+[panels.md](panels.md) says how to make and fetch one. skydeck comes with none, and without one the
+window shows nothing of this.
+
+- **`Panels`** in the title bar lists them. One that is off shows the program it will run, its folder
+  and where it came from; `Turn on and open` starts it. The program runs with your rights: turn on
+  only what you trust. A click on one that is on opens or closes it, and `Turn off` ends it. When its
+  program changes in `panel.json`, or `skydeck panel update` brought another version, it is off again.
+- **Ctrl+Shift+B** closes the open panel, or opens the one you used last. The quick switcher opens one
+  too: `> panel` and the start of its name.
+- One panel is open at a time in a window. It stays when you select another session, and follows it.
+  Drag the bar at its left edge to change its width; a double click brings the first width back. The
+  panel you left open is opened again when the window starts.
+- Click in a panel to give it the keyboard (`Focus: panel`); Ctrl+Shift+L or a click elsewhere takes
+  it back. The window's other shortcuts work from inside it too.
+- `Reload` at its top reads its files again. When its program ends, the panel says how, with its last
+  lines, and offers `Start again`. A link a panel offers opens only when you click `Open` beside it.
+
 #### A selected session the list does not show (stage E)
 
 When the list stops showing the selected session — the filter or a chip hides it, done sessions
@@ -2323,9 +2470,8 @@ colour shows around it). Its `favicon.ico` holds the picture drawn for every siz
 taskbar button and its title bar show at a scaling of 100 % to 250 % in steps of 25 % (16 to 64
 pixels), the lines bolder at the two smallest; manual check W3 says whether Edge shows it there and
 whether it is sharp.
-The page also has a manifest, for the icon: Edge's menu may offer to install the page as an app.
-Do not: the window is opened by `skydeck window`, and the page is built not to be installable (its
-manifest names no start address).
+The page also has a manifest, for the icon and so that Edge can install skydeck as an app ("skydeck
+as an app" above).
 
 #### Colours
 
@@ -2575,6 +2721,8 @@ an installation that uses only the commands is judged as before.
 | the C: drive | It is not mounted at `/mnt/c`. |
 | Edge | `window.edge` does not exist or is not a file. |
 | profile folder | It cannot be found and `window.profileDir` is not set. |
+| app | Never a problem: whether skydeck is installed as an app in the window's profile, and whether `skydeck window` opens it or the plain window. |
+| shortcut | The shortcut in the Start menu starts a skydeck of this distribution whose folder is gone: `skydeck window --shortcut` renews it. Else `ok` with its path, or `info`: there is none, its icon is missing, it starts another skydeck, or skydeck did not write it. |
 | runtime directory | The directory of the server's and the keepers' sockets is not yours or not mode 700, or a socket path in it would be 108 bytes (on a Mac 104) or longer. `info` when `XDG_RUNTIME_DIR` is passed over because you do not linger (`loginctl enable-linger <you>` makes it usable). |
 | vendored files | A file of `vendor/MANIFEST.json` is missing or changed: a broken checkout (`git status`). |
 | keepers | Never a problem: how many terminals run, and one line each. A shell opened under a session's terminal is held the same way and counted with them; its line says `a session's shell` after its keeper version. |
@@ -3142,7 +3290,12 @@ does and says `stopped skydeck's window server; <n> terminals in the window keep
 sessions in the window and their keepers are never stopped), and when the window's Edge profile
 folder exists it names it: `the window's Edge profile is in
 C:\Users\you\AppData\Local\skydeck\edge-profile; Edge wrote it and skydeck leaves it (delete it
-yourself)`. Then it undoes the install, in this order:
+yourself)`. While skydeck is installed there as an app the line goes on `; remove skydeck at
+edge://apps first` ("skydeck as an app" above): do that before you delete the folder, or Windows
+keeps the app's entry. The shortcut in the Start menu goes with its icon when it starts this skydeck
+(`removed …\skydeck.lnk`); one that starts another skydeck, or that skydeck did not write, is left
+and named (`left … alone: …`). A pin on the taskbar is yours to unpin. Then it undoes the install,
+in this order:
 
 1. **Settings.** When the settings file is still exactly what install wrote, and the backup install
    made still exists and holds no hook entry of skydeck's, the file is replaced by that backup
@@ -3184,7 +3337,8 @@ skydeck uninstall --purge
 does the same and then removes the data, state and configuration folders (`<dataDir>`, `<stateDir>`,
 `<configDir>`): from each only what skydeck writes there — the database and its copies, the spool, `hook.log`,
 `config.json` and its copy, the window's logs, its `theme` file and runtime folder, a link inside them that `uninstall` left alone —
-and then the folder. It cannot be undone. A folder that holds anything else (a file of yours, an
+and then the folder. It cannot be undone. Your panels stay: `<configDir>/panels` is kept and named
+(`kept …/panels: your panels`), and after a new install they are all off. A folder that holds anything else (a file of yours, an
 editor's backup), is a symbolic link, is another user's or cannot be read is left alone, whole; the
 others are still purged, and the last line says which folder stayed and why (`skydeck is
 uninstalled, but --purge did not remove …`, exit 1). It refuses, changing nothing, while `HOME`,
@@ -3219,12 +3373,14 @@ kept the backup /home/you/.claude/settings.json.skydeck-backup-20261113T090105Z
 | The hook's own errors | `<stateDir>/hook.log` |
 | The settings file and its backups | `<claudeHome>/settings.json`, `<claudeHome>/settings.json.skydeck-backup-*` |
 | Claude Code's global config file and the backup of it | `~/.claude.json`, `~/.claude.json.skydeck-backup-*` (inside a named `claudeHome`, see "Places") |
+| Your panels, and in `.previous/` what an update replaced or you removed ("Panels") | `<configDir>/panels/` |
 | The compile cache | `~/.cache/skydeck/compile-cache` (see "Environment variables") |
 | The window's server and keepers: their own diagnostics, never conversation content | `<stateDir>/server.log`, `<stateDir>/keepers.log` (at 1 MiB copied to `.1` and emptied) |
 | What an update started from the window printed (`Update now`) | `<stateDir>/update.log` (at 1 MiB copied to `.1` and emptied) |
 | The window's light or dark, for a status line or a script ("Colours") | `<stateDir>/theme` |
 | The window's sockets and `.pid` files (`server.json`, `server.sock`, `terms/`, the keep-alive's files, the `interop` link) | The runtime directory, which `skydeck doctor` names (see `XDG_RUNTIME_DIR` under "Environment variables") |
 | The window's Edge profile | The profile folder on Windows ("The profile folder"); Edge's, not skydeck's |
+| The shortcut in the Start menu and its icon, only after `skydeck window --shortcut` or `Add shortcut` in Settings | `C:\Users\<you>\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\skydeck.lnk` and `C:\Users\<you>\AppData\Local\skydeck\skydeck-shortcut.ico` |
 | The window's xterm.js | `vendor/` in the checkout |
 
 Sessions and transcripts live in Claude Code's folder, and skydeck only reads them. The screens of
@@ -3252,8 +3408,13 @@ file.
 | A command works in your own terminal and fails in a session of the window (a missing variable, certificate or `PATH` entry) | The window's sessions have the environment its server took when it started. Run `skydeck doctor` in that terminal (or in the session): its `info` line names the variables the server lacks or has with another value ("When a session lacks a variable your terminal has"). To apply, open a new terminal and run `skydeck window --restart`, then restart the sessions that need it. |
 | `skydeck doctor` in the window says `a fresh login shell (<path>) did not finish within 10 s and was stopped, …` (or `printed no environment`) | A startup file of your login shell waits for something, stops halfway, or hands over to another shell (`exec zsh`) when it runs with no input. Run `skydeck doctor` in a terminal of your own to compare that terminal instead. |
 | `skydeck: the window's server is not started from inside a Claude Code session: …` | `skydeck window` was run as a `!` command of a Claude Code session, or from a shell that inherited `CLAUDECODE`. Run it in a WSL terminal of your own. |
+| `skydeck: skydeck cannot tell which session of the window this command belongs to, so it starts nothing` | `skydeck new` was run inside Claude Code, but not by a session in a terminal of the window: one in another terminal or in tmux, an editor's terminal that sets `CLAUDECODE`, or a command that was detached. Run it in a terminal of your own, or ask a session of the window ([lead-sessions.md](lead-sessions.md), which has the other refusals too). |
 | `skydeck: Edge was not found at <path>; set window.edge in <config path>, or open the window in any browser with skydeck window --print-url` | Edge is not at the default place: set `window.edge`. The server keeps running. |
-| `skydeck: Edge was started, but no window connected within 30 seconds; open the window in any browser with skydeck window --print-url` | Edge did not open the page in time (a slow cold start, a blocked start: write down what Windows showed, manual check W20). Run `skydeck window` again, or use `--print-url`. |
+| `skydeck: Edge was started, but no window connected within 30 seconds; open the window in any browser with skydeck window --print-url` | Edge did not open the page in time (a slow cold start, a blocked start: write down what Windows showed, manual check W20). Run `skydeck window` again, or use `--print-url`. When the line says `(skydeck's installed app was started; …)`, skydeck found itself installed as an app: if you removed that app from Edge, set `window.appId` to `"off"` for the plain window. |
+| Settings says `skydeck as an app: Not offered now`, also after F5 | Edge does not offer the installation: use its menu, or a company's policy forbids it ("skydeck as an app"). The plain window works the same. |
+| You said yes to Edge, and `Install` in Settings stays dimmed | The installation did not finish. Press F5 and look at the row again. |
+| After a click on the shortcut the terminal stays and says why | Read the line above `Press Enter to close this window.`: `skydeck did not open its window` has skydeck's own line above it, which this table explains; `Your login shell … ended … before it could start skydeck` means that a startup file stops or hands over to another shell (`exec zsh`) when it runs without a terminal: make your login shell the one you use (`chsh`), or guard that line with `[ -t 0 ]`. `skydeck window` in a WSL terminal always works. |
+| After a click on the shortcut the terminal closes at once and no window comes | The distribution or skydeck's folder the shortcut names is gone (moved, renamed, removed). Run `skydeck window --shortcut` in the skydeck you use now, and pin the shortcut anew; `skydeck doctor` says what the shortcut starts. |
 | `skydeck: port <n> on 127.0.0.1 is used by another program; set window.port in <config path>` | Another program inside WSL holds the port: stop it, or set `window.port`. |
 | `skydeck: the window's server runs from <checkout>; run skydeck window there, or skydeck window --restart here to replace it` | A server of another checkout runs. |
 | `skydeck: the window's server (pid <n>) does not answer; skydeck window --restart stops it` | The server hangs. `--restart` stops it (only that process, after checking it is the server); the sessions keep running. `<stateDir>/server.log` may say why. |
