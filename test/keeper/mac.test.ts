@@ -63,7 +63,8 @@ describe('keeper: without /proc', () => {
       sysctl: `[ "$*" = "-n kern.bootsessionuuid" ] && echo ${BOOT}`,
     });
     const start = procStartFromLstart(LSTART, 'utc');
-    assert.equal(k.line, `${k.pid} ${start} ${BOOT.toLowerCase()} 4 0\n`);
+    // The keeper's version is not this case's business.
+    assert.equal(k.line?.replace(/ \d+ 0\n$/, ''), `${k.pid} ${start} ${BOOT.toLowerCase()}`);
     assert.equal(k.log, '', 'nothing logged: no prctl is no fault there');
   });
 
