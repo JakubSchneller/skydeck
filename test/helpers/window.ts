@@ -182,7 +182,12 @@ export function serverSandbox(t: TestContext, options: ServerSandboxOptions = {}
   mkdirSync(configDir, { recursive: true });
   writeFileSync(
     join(configDir, 'config.json'),
-    JSON.stringify({ claudeCommand: standin, ...options.config }),
+    JSON.stringify({
+      claudeCommand: standin,
+      // A Mac keeps little memory free by its own count, and a test reads the real one there.
+      ...(IS_MAC ? { restoreMinFreeMb: 1 } : {}),
+      ...options.config,
+    }),
   );
   const { edgeCalls } = writeWindowConfig(s, options.window ?? {});
   mkdirSync(join(s.claudeHome, 'projects'), { recursive: true });

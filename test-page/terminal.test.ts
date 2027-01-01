@@ -1264,6 +1264,7 @@ test('the terminal view', async (t) => {
 
   await t.test(
     'links: a Ctrl+drag from a link selects while the program has no mouse reporting, a Shift+Ctrl+drag while it has; a Ctrl+click on a link gives the terminal the keyboard',
+    { skip: onMac('a Mac selects with Option, not Shift, while a program has the mouse') },
     async (t) => {
       const l = await launched(t, chromium);
       const { page, d } = l;
