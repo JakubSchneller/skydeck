@@ -153,16 +153,19 @@ function recordCopy(deck: Deck, process: ProcessKey, copyOf: string): void {
 }
 
 /**
- * On a Mac, where a look at a command line starts a program: whether an earlier reconcile stored
- * this process's, and with it its copy link, and the file names the session known to be its own.
+ * On a Mac, where a look at a command line starts a program: whether this process needs none,
+ * because the file names the session known to be its own and either an earlier reconcile stored the
+ * command, and with it the copy link, or that session has ended (an event after its end, for the
+ * command alone, would open it again while its program is still going).
  */
 function isSettled(deck: Deck, bootId: string, file: LiveFile): boolean {
   const { platform, store } = deck;
+  if (platform.system !== 'mac') return false;
   const { pid, procStart } = file;
+  const latest = store.latestEventOfProcess(bootId, pid, procStart, null);
   return (
-    platform.system === 'mac' &&
-    store.processHasLaunch(bootId, pid, procStart) &&
-    store.latestEventOfProcess(bootId, pid, procStart, null)?.sessionId === file.sessionId
+    latest?.sessionId === file.sessionId &&
+    (latest.kind === 'end' || store.processHasLaunch(bootId, pid, procStart))
   );
 }
 

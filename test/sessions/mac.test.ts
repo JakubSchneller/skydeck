@@ -103,6 +103,24 @@ describe('sessions on a Mac', () => {
     );
   });
 
+  test('a session that ended while its program still runs stays ended: its command is not stored then', (t) => {
+    const { deck } = running(t, ['claude', '--verbose']);
+    const name = '1794474000000000000-4242-1.ev';
+    const start = readFileSync(fixture(`spool-mac/${name}`), 'utf8');
+    const end = start
+      .replace('event=SessionStart', 'event=SessionEnd')
+      .replace('time_ns=1794474000000000000', 'time_ns=1794474000000000001');
+    assert.notEqual(end, start);
+    writeFileSync(join(deck.places.spoolDir, name), start);
+    writeFileSync(join(deck.places.spoolDir, '1794474000000000001-4242-2.ev'), end);
+    ingestSpool(deck);
+    assert.deepEqual(
+      deck.store.events().map((event) => event.kind),
+      ['start', 'end'],
+    );
+    assert.deepEqual(reconcile(deck), { observed: 0 });
+  });
+
   test('after a restart: the sessions that ran are offered, in the window’s order; "Not now" takes the boot id', (t) => {
     const d = restoreDeck(t);
     const boot = BEFORE.toLowerCase();
