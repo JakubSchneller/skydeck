@@ -1058,6 +1058,13 @@ describe('the settings on a Mac', () => {
     assert.equal(mac.set('prRefreshMinutes', 9).ok, true);
   });
 
+  test('a file only a Mac takes: another key is changed in it', (t) => {
+    const w = world(t, { window: { profileDir: '/x' } });
+    const set = onAMac(w).set('prRefreshMinutes', 9);
+    assert.equal(set.ok ? null : set.error, null);
+    assert.deepEqual(w.json(), { window: { profileDir: '/x' }, prRefreshMinutes: 9 });
+  });
+
   test('a file with window.edge: a problem on a Mac, on the screen and for a change; none elsewhere', (t) => {
     const w = world(t, { window: { edge: '/e' } });
     assert.equal(w.settings.payload().problem, null);

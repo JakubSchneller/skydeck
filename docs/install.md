@@ -619,7 +619,7 @@ restore), `after the window restarts` (`skydeck window --restart`; Advanced says
 window restarts` beside such a value, and beside a hand edit it does not use yet, which the short
 part marks `after a restart`), or that only the commands read it, at each run (or only `skydeck
 install`). A change in the window restarts, starts and stops nothing; the commands always read the
-file as it is.
+file as it is. On a Mac Advanced holds 15 of them: `window.edge` is not there.
 
 | Key | Default | In the window | Applies | What it does |
 |---|---|---|---|---|
@@ -997,7 +997,7 @@ In `config.json` ("Configuration" above), all optional; "In the window" and "App
 |---|---|---|---|---|
 | `window.port` | `47613` | shown | after the window restarts | The server's port on `127.0.0.1`: a whole number from 1 to 65535. Keep it unchanged once windows were opened: a window keeps its key per port, so after a change the old windows cannot connect (close them) and `skydeck window` opens a new one. |
 | `window.edge` | `"/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"` | shown | after the window restarts | The Edge program: an absolute path in WSL. With `window.links` `"edge"` the links the window opens open with it too, in your own Edge profile. |
-| `window.browser` | `null` | shown | after the window restarts | The browser that shows the window: an absolute path to the program of a browser made from Chromium. `null`: on a Mac Google Chrome in `/Applications`, elsewhere `window.edge`. On Windows it is written as `window.edge` is, stands in its place everywhere (skydeck's lines go on calling it Edge), and a file with both keys is an error. |
+| `window.browser` | `null` | shown | after the window restarts | The browser that shows the window: an absolute path to the program of a browser made from Chromium (on a Mac read by `skydeck window`, at its next run). `null`: on a Mac Google Chrome in `/Applications`, elsewhere `window.edge`. On Windows it is written as `window.edge` is, stands in its place everywhere (skydeck's lines go on calling it Edge), and a file with both keys is an error. |
 | `window.profileDir` | `null` | shown | `skydeck window`, at its next run | The window's Edge profile folder: an absolute Windows path (`C:\…`, every backslash doubled in JSON). `null`: found as above. On a Mac the browser's: an absolute path; `null`: `~/.local/state/skydeck/browser-profile`. |
 | `window.keepAlive` | `"wsl"` | change, first | after the window restarts | `"wsl"`: the server keeps WSL running while the window has anything running (below). `"off"`: it does not; for use with `instanceIdleTimeout=-1`: without it, WSL stops 15 seconds after its last Windows terminal closes, ending every session in the window. |
 | `window.links` | `"default"` | change, first | at once | Where the links the window opens go — a Ctrl+click on an address in a terminal, a pull request in the list or the header, the ticket chip. `"default"`: your Windows default browser, where you are logged in (skydeck runs `rundll32.exe url.dll,FileProtocolHandler <address>`). `"edge"`: your own Edge profile (`window.edge`). Anything else: `<file>: "window.links" must be "default" or "edge"`. When `rundll32.exe` cannot be started from WSL at all (the file is missing, interop is off), the key bar says `the link could not be opened: the default browser could not be started (window.links "edge" opens links in Edge)`; when Windows stops it afterwards (privilege management), nothing opens and nothing is said: then set `"edge"`. With `"default"` each link is one start of `rundll32.exe url.dll,FileProtocolHandler`, which a managed PC's security monitoring may record; with `"edge"` skydeck starts Edge itself and does not use that program. |
@@ -3203,7 +3203,8 @@ nothing: terminals of the window may still run: …; end those sessions first`):
 their keepers' sockets, and their screens could not be shown again. End those sessions in `claude`
 first. It leaves the backups (they are in Claude
 Code's folder) and the compile cache (`~/.cache/skydeck`, see "Environment variables"). To remove
-skydeck altogether, delete the checkout last.
+skydeck altogether, delete the checkout last. On a Mac `--purge` also leaves the browser's
+own folder, `<stateDir>/browser-profile`, and so `<stateDir>` with nothing else in it: delete it yourself.
 
 An example of the output:
 

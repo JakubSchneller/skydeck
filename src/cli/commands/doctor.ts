@@ -60,7 +60,10 @@ const SPEC: ArgSpec = {
   max: 0,
 };
 
-const USAGE_ON_A_MAC = SPEC.usage.replace('the keep-alive, Edge,', 'the browser,');
+const SPEC_ON_A_MAC: ArgSpec = {
+  ...SPEC,
+  usage: SPEC.usage.replace('the keep-alive, Edge,', 'the browser,'),
+};
 
 type Kind = 'ok' | 'info' | 'problem';
 type Report = (kind: Kind, text: string) => void;
@@ -102,9 +105,10 @@ export const command: Command = {
   name: 'doctor',
   summary: 'Check the installation',
   async run(args, ctx) {
-    const parsed = parseCommandArgs(args, SPEC);
+    const spec = ctx.platform.system === 'mac' ? SPEC_ON_A_MAC : SPEC;
+    const parsed = parseCommandArgs(args, spec);
     if (parsed.help) {
-      ctx.io.stdout(ctx.platform.system === 'mac' ? USAGE_ON_A_MAC : SPEC.usage);
+      ctx.io.stdout(spec.usage);
       return EXIT.ok;
     }
     const { platform } = ctx;

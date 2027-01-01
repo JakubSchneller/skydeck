@@ -593,11 +593,17 @@ describe('doctor: arguments', () => {
     assert.match(r.stdout, /^skydeck doctor\n/);
   });
 
-  test('--help on a Mac names the browser, not Edge or the keep-alive', async (t) => {
+  test('--help and a usage error on a Mac name the browser, not Edge or the keep-alive', async (t) => {
     const d = testPlatform(t);
-    const r = await run({ ...d.platform, system: 'mac' }, ['doctor', '--help']);
-    assert.match(r.stdout, /the browser,/);
-    assert.doesNotMatch(r.stdout, /Edge|keep-alive|WSL/);
+    for (const [args, code] of [
+      [['--help'], 0],
+      [['all'], 2],
+    ] as const) {
+      const r = await run({ ...d.platform, system: 'mac' }, ['doctor', ...args]);
+      assert.equal(r.code, code);
+      assert.match(r.stdout + r.stderr, /the browser,/);
+      assert.doesNotMatch(r.stdout + r.stderr, /Edge|keep-alive|WSL/);
+    }
   });
 
   test('an argument is a usage error: exit 2', async (t) => {

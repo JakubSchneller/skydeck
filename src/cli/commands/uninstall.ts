@@ -131,7 +131,7 @@ export const command: Command = {
       const specs = new Map<string, Spec>();
       for (const [dir, spec] of [
         [places.dataDir, DATA_DIR],
-        [places.stateDir, stateDirSpec(storeId(places.dbPath))],
+        [places.stateDir, stateDirSpec(storeId(places.dbPath), platform.system)],
         [places.configDir, CONFIG_DIR],
       ] as const) {
         specs.set(dir, [...(specs.get(dir) ?? []), ...spec]);
@@ -141,6 +141,11 @@ export const command: Command = {
       for (const [dir, spec] of [...specs].sort(([a], [b]) => b.length - a.length)) {
         const purged = purgeDir(platform, dir, spec);
         if (purged.kind === 'removed') ctx.io.stdout(`removed ${sanitize(dir)}\n`);
+        if (purged.kind === 'kept') {
+          ctx.io.stdout(
+            `removed what skydeck wrote in ${sanitize(dir)}; ${purged.name} there stays\n`,
+          );
+        }
         if (purged.kind === 'left' || purged.kind === 'failed') {
           notRemoved.push(sanitize(`${dir}: it ${purged.why}`)); // a name may hold a line break
         }

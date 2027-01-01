@@ -67,9 +67,12 @@ none is open.
 };
 
 /** The help on a Mac, where the window's browser is Chrome, or the one window.browser names. */
-const USAGE_ON_A_MAC = SPEC.usage
-  .replace('a window in Edge when\nnone is open', 'a window of Google\nChrome when none is open')
-  .replace('nothing on Windows', 'no browser');
+const SPEC_ON_A_MAC: ArgSpec = {
+  ...SPEC,
+  usage: SPEC.usage
+    .replace('a window in Edge when\nnone is open', 'a window of Google\nChrome when none is open')
+    .replace('nothing on Windows', 'no browser'),
+};
 
 const IN_CLAUDE_CODE =
   "the window's server is not started from inside a Claude Code session: every session in the window would inherit that session's environment; run skydeck window in a terminal of your own";
@@ -86,7 +89,7 @@ interface Options {
 }
 
 /** The options; a usage error for two that cannot go together. */
-function optionsOf(parsed: ParsedArgs): Options {
+function optionsOf(parsed: ParsedArgs, usage: string): Options {
   const flag = (name: string): boolean => parsed.flags[name] === true;
   const options: Options = {
     printUrl: flag('print-url'),
@@ -99,10 +102,10 @@ function optionsOf(parsed: ParsedArgs): Options {
     options.stop &&
     (options.printUrl || options.newWindow || options.restart || options.newSecret)
   ) {
-    throw new UsageError(`--stop cannot be used with another option\n${SPEC.usage}`);
+    throw new UsageError(`--stop cannot be used with another option\n${usage}`);
   }
   if (options.printUrl && options.newWindow) {
-    throw new UsageError(`--print-url and --new-window cannot be used together\n${SPEC.usage}`);
+    throw new UsageError(`--print-url and --new-window cannot be used together\n${usage}`);
   }
   return options;
 }
@@ -111,12 +114,13 @@ export const command: Command = {
   name: 'window',
   summary: 'Open the window',
   async run(args, ctx) {
-    const parsed = parseCommandArgs(args, SPEC);
+    const spec = ctx.platform.system === 'mac' ? SPEC_ON_A_MAC : SPEC;
+    const parsed = parseCommandArgs(args, spec);
     if (parsed.help) {
-      ctx.io.stdout(ctx.platform.system === 'mac' ? USAGE_ON_A_MAC : SPEC.usage);
+      ctx.io.stdout(spec.usage);
       return EXIT.ok;
     }
-    const options = optionsOf(parsed);
+    const options = optionsOf(parsed, spec.usage);
     // S2 5.1: the server's environment becomes every program's, so nothing is started from a
     // Claude Code session; nothing is looked at either.
     if (ctx.platform.env.CLAUDECODE !== undefined) {

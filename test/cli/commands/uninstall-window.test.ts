@@ -10,6 +10,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -246,6 +247,26 @@ describe('uninstall on a Mac: the browser’s profile folder', () => {
     assert.equal(r.code, 0, r.stderr);
     assert.ok(r.lines.includes(LINE(folder)), r.stdout);
     assert.ok(existsSync(folder));
+  });
+
+  test('--purge: the profile folder stays, everything of skydeck’s goes, exit 0', async (t) => {
+    const m = await macInstalled(t);
+    const { stateDir, dataDir, configDir } = m.places;
+    const folder = join(stateDir, 'browser-profile');
+    mkdirSync(join(folder, 'Default'), { recursive: true });
+    writeFileSync(join(stateDir, 'server.log'), 'x');
+
+    const r = await uninstall(m, ['--purge'], undefined, { system: 'mac' });
+
+    assert.equal(r.code, 0, r.stderr);
+    assert.ok(r.lines.includes(LINE(folder)), r.stdout);
+    assert.ok(
+      r.lines.includes(`removed what skydeck wrote in ${stateDir}; browser-profile there stays`),
+      r.stdout,
+    );
+    assert.deepEqual(readdirSync(stateDir), ['browser-profile']);
+    assert.ok(existsSync(join(folder, 'Default')));
+    assert.ok(!existsSync(dataDir) && !existsSync(configDir));
   });
 
   test('window.profileDir, and there: named as configured', async (t) => {

@@ -6,6 +6,7 @@ import type { TestContext } from 'node:test';
 
 import {
   browserProgram,
+  configSystem,
   DEFAULT_CONFIG,
   loadConfig,
   parseConfig,
@@ -577,9 +578,11 @@ describe('window.browser, and the window keys on a Mac', () => {
       message:
         '/c/config.json: "window.edge" is a program of Windows; on a Mac set "window.browser"',
     });
-    assert.throws(() => window({ links: 'edge' }, 'mac'), {
-      message: '/c/config.json: "window.links" must be "default" on a Mac',
-    });
+    for (const links of ['edge', 'chrome']) {
+      assert.throws(() => window({ links }, 'mac'), {
+        message: '/c/config.json: "window.links" must be "default" on a Mac',
+      });
+    }
     assert.equal(window({ links: 'default' }, 'mac').links, 'default');
     assert.equal(window({ profileDir: null }, 'mac').profileDir, null);
     assert.equal(window({ profileDir: '/Users/you/p' }, 'mac').profileDir, '/Users/you/p');
@@ -595,6 +598,14 @@ describe('window.browser, and the window keys on a Mac', () => {
     const { files } = testPlatform(t).platform;
     assert.equal(loadConfig(files, path).window.edge, EDGE);
     assert.throws(() => loadConfig(files, path, 'mac'), /"window\.edge" is a program of Windows/);
+  });
+
+  test('the suite’s word for the file’s system counts in a marked sandbox only', () => {
+    const of = (env: NodeJS.ProcessEnv) => configSystem({ env, system: 'mac' });
+    const word = { SKYDECK_TEST_CONFIG_SYSTEM: 'linux' };
+    assert.equal(of({ ...word, SKYDECK_TEST_NO_WINDOWS: '1' }), undefined);
+    assert.equal(of({ SKYDECK_TEST_NO_WINDOWS: '1' }), 'mac');
+    assert.equal(of(word), 'mac');
   });
 
   test('browserProgram: the key, else Chrome on a Mac and window.edge elsewhere', () => {

@@ -21,6 +21,7 @@ import { isAbsolute, join, resolve } from 'node:path';
 
 import type { FileInfo, Files, Platform } from '../platform/types.ts';
 import { describeError } from '../sessions/problems.ts';
+import { MAC_PROFILE } from '../window/edge.ts';
 
 type Kind = FileInfo['kind'];
 
@@ -29,6 +30,8 @@ interface Entry {
   name: string | RegExp;
   kinds: readonly Kind[];
   inside?: Spec;
+  /** skydeck made it, another program filled it: it stays, and is no reason to leave the rest. */
+  keep?: true;
 }
 export type Spec = readonly Entry[];
 
@@ -89,10 +92,12 @@ export const DATA_DIR: Spec = [
  * keepers.log and update.log, the log of an update started from the window (F38) —, their
  * rotations and the rotations' temporaries (S2 4.2), the window's light or dark (`theme`, issue
  * #205) and its temporary, and the runtime directory of this store when the rule put it there
- * (`run-<store id>`, S2 4.2).
+ * (`run-<store id>`, S2 4.2). On a Mac also the browser's profile folder (S2 5.4), which stays.
  */
-export function stateDirSpec(storeId: string): Spec {
+export function stateDirSpec(storeId: string, system?: Platform['system']): Spec {
+  const profile: Spec = system === 'mac' ? [{ name: MAC_PROFILE, kinds: ['dir'], keep: true }] : [];
   return [
+    ...profile,
     {
       name: 'spool',
       kinds: ['dir'],
@@ -137,6 +142,8 @@ export const CONFIG_DIR: Spec = [
 export type Purged =
   | { kind: 'removed' }
   | { kind: 'absent' }
+  /** Everything of skydeck's is gone; `name`, an entry with `keep`, stays, and so the directory. */
+  | { kind: 'kept'; name: string }
   /** Left alone on purpose: not skydeck's to remove. `why` follows "it". */
   | { kind: 'left'; why: string }
   /** Could not be judged or removed. `why` follows "it". */
@@ -175,13 +182,16 @@ export function purgeDir(platform: Platform, given: string, spec: Spec): Purged 
   if (why !== null) return { kind: 'left', why };
   try {
     removeEntries(files, dir, spec, '');
-    const [late] = files.list(dir);
+    const staying = files.list(dir);
+    const late = staying.find((name) => ruleFor(spec, name)?.keep !== true);
     if (late !== undefined) {
       return {
         kind: 'failed',
         why: `still holds ${late}: something came into it while it was purged`,
       };
     }
+    const [name] = staying;
+    if (name !== undefined) return { kind: 'kept', name };
     files.rmdir(dir); // rmdir(2): refuses a link, never follows one, and nothing else can go with it
   } catch (error) {
     if (error instanceof RemovalFailed) {
@@ -215,6 +225,7 @@ function foreignIn(platform: Platform, dir: string, spec: Spec, prefix: string):
     const info = files.lstat(join(dir, name));
     if (info === null) continue; // gone meanwhile
     if (!rule.kinds.includes(info.kind)) return `holds ${path}, which skydeck did not write`;
+    if (rule.keep === true) continue;
     if (info.kind === 'dir') {
       if (info.uid !== platform.uid) return `holds ${path}, which belongs to uid ${info.uid}`;
       const inner = foreignIn(platform, join(dir, name), rule.inside ?? [], `${path}/`);
@@ -235,6 +246,7 @@ function removeEntries(files: Files, dir: string, spec: Spec, prefix: string): v
     const info = files.lstat(path);
     const rule = ruleFor(spec, name);
     if (info === null || rule === undefined || !rule.kinds.includes(info.kind)) continue;
+    if (rule.keep === true) continue;
     if (info.kind === 'dir') {
       removeEntries(files, path, rule.inside ?? [], `${entry}/`);
       if (files.list(path).length === 0) removing(entry, () => files.rmdir(path));

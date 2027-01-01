@@ -18,7 +18,7 @@ function isUpdateCheck(value: unknown): value is UpdateCheck {
 /** The keys of `window` (S2 16.4). */
 export interface WindowConfig {
   port: number; // 1..65535 (A6)
-  /** The browser that shows the window, on every system; null: the system's own (browserProgram). */
+  /** The browser that shows the window; null: the system's own (browserProgram). */
   browser: string | null; // absolute path
   edge: string; // absolute path
   profileDir: string | null; // an absolute Windows path, `<letter>:\…`; on a Mac an absolute path
@@ -119,7 +119,7 @@ export const DEFAULT_CONFIG: Config = {
 /** Where Google Chrome's installer puts it on a Mac. */
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
-/** The program that shows the window: the one place that chooses between the keys and the system. */
+/** The program that shows the window: the one place that chooses between keys and system. */
 export function browserProgram(
   window: Pick<WindowConfig, 'browser' | 'edge'>,
   system: Platform['system'],
@@ -483,11 +483,11 @@ export function parseConfig(text: string, source: string, system?: Platform['sys
               config.window.keepAlive = item;
               break;
             case 'links':
+              if (system === 'mac' && item !== 'default') {
+                fail('"window.links" must be "default" on a Mac');
+              }
               if (item !== 'default' && item !== 'edge') {
                 fail('"window.links" must be "default" or "edge"');
-              }
-              if (system === 'mac' && item === 'edge') {
-                fail('"window.links" must be "default" on a Mac');
               }
               config.window.links = item;
               break;

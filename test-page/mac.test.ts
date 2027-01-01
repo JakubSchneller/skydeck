@@ -112,6 +112,31 @@ test('the page of a server on a Mac', async (t) => {
     },
   );
 
+  await t.test(
+    'the settings: no control of WSL’s and none for where links open; every other one',
+    async (t) => {
+      const l = await launched(t, chromium, { server: { platform: mac } });
+      await l.page.click('#settings-button');
+      await l.page.waitForFunction(() => document.body.innerText.includes('Ticket address'));
+      const labels = await l.page.evaluate(() =>
+        [...document.querySelectorAll('#settings .short-setting')]
+          .filter((one) => one.checkVisibility())
+          .map((one) => one.querySelector('label')?.textContent),
+      );
+      assert.deepEqual(labels, [
+        'Mode',
+        'Colour theme',
+        'Web addresses in replies',
+        'Ticket address',
+        'Typed commands start sessions in',
+        'Copy on select',
+        'Shell startup file hint',
+        'Tell sessions about skydeck doctor',
+        'Check for updates',
+      ]);
+    },
+  );
+
   await t.test('the quick switcher without a command: until the Mac restarts', async (t) => {
     const l = await launched(t, chromium, { server: { platform: mac } });
     await l.page.click('#switch-button');
