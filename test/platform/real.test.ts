@@ -34,6 +34,7 @@ import { sandbox } from '../helpers/sandbox.ts';
 import type { Sandbox } from '../helpers/sandbox.ts';
 
 const READS_PROC = onMac('the test reads /proc itself');
+const PIPES_BY_PROC = onMac('needs setsid and /proc; a Mac’s cases are in mac.test.ts');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -2030,7 +2031,7 @@ describe('real processes: signal', () => {
   });
 });
 
-describe('real pipes', () => {
+describe('real pipes', { skip: PIPES_BY_PROC }, () => {
   /** The processes of the session `sid` that still run (no zombie). */
   function inSession(sid: number): number[] {
     const { proc } = realPlatform();
