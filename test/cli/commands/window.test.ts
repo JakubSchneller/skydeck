@@ -57,6 +57,7 @@ import type { Presented } from '../../fixtures/fake-edge/page.ts';
 import { run as runSkydeck } from '../../helpers/install.ts';
 import { procStartOf, sleep, stillRuns, until } from '../../helpers/keeper.ts';
 import { killKeepersIn } from '../../helpers/kill.ts';
+import { installMacApp } from '../../helpers/mac-app.ts';
 import { onMac } from '../../helpers/mac.ts';
 import { readRecords } from '../../helpers/standin.ts';
 import { connectTestPage, serverSandbox, untilStartDone, WAIT_MS } from '../../helpers/window.ts';
@@ -158,6 +159,8 @@ interface RunOptions {
   cwd?: string;
   /** Which system the command runs on (the server started is a child on the real one). */
   system?: Platform['system'];
+  /** Stands in for a Mac's `/usr/bin/open`, which a test never starts. */
+  open?: (app: string) => void;
 }
 
 interface Harness {
@@ -434,7 +437,16 @@ function windowHarness(
         env,
         cwd: options.cwd ?? project,
         files,
-        processes,
+        processes: {
+          ...processes,
+          async startDetached(command, args, given) {
+            if (command !== '/usr/bin/open' || options.open === undefined) {
+              return processes.startDetached(command, args, given);
+            }
+            options.open(args.join(' '));
+            return { pid: process.pid, exited: Promise.resolve({ code: 0, signal: null }) };
+          },
+        },
         runner,
         net: options.net?.(net) ?? net,
         appRoot: options.appRoot ?? d.platform.appRoot,
@@ -2018,6 +2030,70 @@ describe('skydeck window on a Mac (S2 5.3, 5.4)', () => {
     assert.equal(realpathSync(run.cwd), realpathSync(h.d.platform.homeDir));
     assert.equal(statSync(profile).mode & 0o777, 0o700);
     assert.deepEqual(h.mntAsked, []);
+  });
+
+  /** A harness whose server runs, with skydeck installed as an app in the window's profile. */
+  async function withApp(t: TestContext): Promise<{ h: Harness; app: string; port: number }> {
+    const h = macHarness(t);
+    const r = await h.run(['--print-url'], MAC);
+    assert.equal(r.code, 0, r.stderr);
+    const { port } = await h.running();
+    const profile = join(h.d.deck.places.stateDir, 'browser-profile');
+    return { h, app: installMacApp(h.d.platform.homeDir, profile, port), port };
+  }
+
+  test('installed as an app: the app is opened, no browser and no launch token; --new-window beside it opens a plain window', async (t) => {
+    const { h, app, port } = await withApp(t);
+    const opened: string[] = [];
+    const open = (path: string): void => {
+      opened.push(path);
+      void connectTestPage(t, h.d, { port });
+    };
+
+    const r = await h.run([], { ...MAC, open });
+
+    assert.equal(r.code, 0, r.stderr);
+    assert.match(r.stdout, SUCCESS);
+    assert.equal(r.stderr, '');
+    assert.deepEqual(opened, [app]);
+    assert.deepEqual(h.edgeRuns(), []);
+    assert.ok(!r.requests.some((one) => one.path === '/token'));
+    assert.equal(h.d.deck.store.getKv('window_launching'), null);
+
+    const env = { ...MAC.env, FAKE_EDGE_PAGE: 'once' };
+    const another = await h.run(['--new-window'], { ...MAC, env, open });
+    assert.equal(another.code, 0, another.stderr);
+    assert.deepEqual(opened, [app]);
+    assert.equal(h.edgeRuns().length, 1);
+  });
+
+  test('installed as an app whose page does not connect: said, and the plain window opens', async (t) => {
+    const { h, app } = await withApp(t);
+    const opened: string[] = [];
+
+    const r = await h.run([], {
+      ...MAC,
+      env: { ...MAC.env, FAKE_EDGE_PAGE: 'once' },
+      times: { pageMs: 15_000 },
+      open: (path) => opened.push(path),
+    });
+
+    assert.equal(r.code, 0, r.stderr);
+    assert.deepEqual(opened, [app]);
+    assert.equal(
+      r.stderr,
+      "skydeck: skydeck's app was opened, but its window did not connect: opening the plain window\n",
+    );
+    assert.equal(h.edgeRuns().length, 1);
+  });
+
+  test('installed as an app, --new-secret: the plain window, which brings the new key', async (t) => {
+    const { h } = await withApp(t);
+    const env = { ...MAC.env, FAKE_EDGE_PAGE: 'once' };
+    const open = (): void => assert.fail('the app has the old key');
+    const r = await h.run(['--new-secret'], { ...MAC, env, open });
+    assert.equal(r.code, 0, r.stderr);
+    assert.equal(h.edgeRuns().length, 1);
   });
 
   test('a browser that is not there: named, with window.browser; exit 1, the server keeps running', async (t) => {

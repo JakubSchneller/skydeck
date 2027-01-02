@@ -26,6 +26,7 @@ import { edgeAppId } from '../../../src/window/edge-app.ts';
 import { runtimeFiles } from '../../../src/window/runtime.ts';
 import type { RuntimeFiles } from '../../../src/window/runtime.ts';
 import { claudeFolders, run, settingsFile } from '../../helpers/install.ts';
+import { installMacApp } from '../../helpers/mac-app.ts';
 import {
   WINDOWS_USER,
   countingSocket,
@@ -379,6 +380,18 @@ describe('uninstall on a Mac: the browser’s profile folder', () => {
     assert.equal(r.code, 0, r.stderr);
     assert.ok(r.lines.includes(LINE(folder)), r.stdout);
     assert.ok(existsSync(folder));
+  });
+
+  test('installed as an app: the line names the app too, and it stays', async (t) => {
+    const m = await macInstalled(t);
+    const folder = join(m.places.stateDir, 'browser-profile');
+    mkdirSync(folder, { recursive: true });
+    const app = installMacApp(m.platform.homeDir, folder, 47613);
+
+    const r = await uninstall(m, [], undefined, { system: 'mac' });
+
+    assert.ok(r.lines.includes(`${LINE(folder)}; move skydeck's app ${app} to the Trash too`));
+    assert.ok(existsSync(app));
   });
 
   test('--purge: the profile folder stays, everything of skydeck’s goes, exit 0', async (t) => {

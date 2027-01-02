@@ -32,7 +32,7 @@ import { isDatabaseFailure, openStore } from '../../store/store.ts';
 import type { Store } from '../../store/store.ts';
 import { sanitize } from '../../text/sanitize.ts';
 import { driveC, readableWindowsPath } from '../../window/drive.ts';
-import { appPayload } from '../../window/edge-app.ts';
+import { appPayload, macApp } from '../../window/edge-app.ts';
 import { stopServer } from '../../window/lifecycle.ts';
 import { listKeeperLines, runtimeFiles } from '../../window/runtime.ts';
 import { macProfileDir } from '../../window/edge.ts';
@@ -228,8 +228,9 @@ function showProfileFolder(ctx: Context, places: Places, config: Config): void {
     } catch {
       return;
     }
+    const app = macApp(ctx.platform, own, config.window.port);
     ctx.io.stdout(
-      `the window's browser profile is in ${sanitize(own)}; the browser wrote it and skydeck leaves it (delete it yourself)\n`,
+      `the window's browser profile is in ${sanitize(own)}; the browser wrote it and skydeck leaves it (delete it yourself)${app === null ? '' : `; move skydeck's app ${sanitize(app)} to the Trash too`}\n`,
     );
     return;
   }

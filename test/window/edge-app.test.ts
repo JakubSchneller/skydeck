@@ -9,7 +9,8 @@ import type { TestContext } from 'node:test';
 
 import { DEFAULT_CONFIG } from '../../src/platform/config.ts';
 import type { Platform } from '../../src/platform/types.ts';
-import { appPayload, appState, appToOpen, edgeAppId } from '../../src/window/edge-app.ts';
+import { appPayload, appState, appToOpen, edgeAppId, macApp } from '../../src/window/edge-app.ts';
+import { installMacApp } from '../helpers/mac-app.ts';
 import { testPlatform } from '../helpers/platform.ts';
 
 const PROFILE = 'C:\\Users\\me\\edge profile';
@@ -95,4 +96,36 @@ test('appPayload: installed or not, null when the profile cannot be found or loo
   assert.deepEqual(appPayload(platform, underived, 47613), { installed: null, off: false });
   rmSync(drive, { recursive: true });
   assert.deepEqual(appPayload(platform, off, 47613), { installed: null, off: true });
+});
+
+// ---------------------------------------------------------------------------------------------
+// A Mac
+
+test('macApp: the app of this port in this profile, under any name and any browser', (t) => {
+  const { platform } = testPlatform(t);
+  const profile = join(platform.homeDir, 'a & b', 'browser-profile');
+  assert.equal(macApp(platform, profile, 47613), null, 'no Applications folder');
+
+  installMacApp(platform.homeDir, '/home/me/Library/Chrome', 47613);
+  installMacApp(platform.homeDir, profile, 47614, { name: 'other port.app' });
+  installMacApp(platform.homeDir, `${profile}-2`, 47613, { name: 'other profile.app' });
+  assert.equal(macApp(platform, profile, 47613), null);
+
+  const folder = 'Brave Browser Apps.localized';
+  const app = installMacApp(platform.homeDir, profile, 47613, { folder, name: 'skydeck 1.app' });
+  assert.equal(macApp(platform, profile, 47613), app);
+  assert.equal(macApp(platform, `${profile}/`, 47613), app, 'a slash at the end');
+});
+
+test('macApp: what cannot be read is no app', (t) => {
+  const { platform } = testPlatform(t);
+  const profile = join(platform.homeDir, 'browser-profile');
+  installMacApp(platform.homeDir, profile, 47613);
+  const files = {
+    ...platform.files,
+    readText: () => {
+      throw Object.assign(new Error('no'), { code: 'EACCES' });
+    },
+  };
+  assert.equal(macApp({ ...platform, files }, profile, 47613), null);
 });

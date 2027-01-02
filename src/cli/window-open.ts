@@ -11,7 +11,14 @@ import type { Env, Platform } from '../platform/types.ts';
 import type { Deck } from '../sessions/deck.ts';
 import { sanitize } from '../text/sanitize.ts';
 import type { ControlClient } from '../window/client.ts';
-import { browserName, startEdge, startMacBrowser } from '../window/edge.ts';
+import { macApp } from '../window/edge-app.ts';
+import {
+  browserName,
+  macProfileDir,
+  openMacApp,
+  startEdge,
+  startMacBrowser,
+} from '../window/edge.ts';
 import type { LifecycleTimes } from '../window/lifecycle.ts';
 import { pidLineState } from '../window/pidline.ts';
 import type { PingAnswer } from '../window/protocol.ts';
@@ -147,9 +154,54 @@ async function windowComesBack(
 }
 
 /**
+ * Whether a page is connected (GET /status `pages`), looking again every POLL_MS until `ms` is
+ * over (0: one look).
+ */
+export async function pageWithin(
+  platform: Platform,
+  client: ControlClient,
+  ms: number,
+): Promise<boolean> {
+  const wait = deadline(platform, ms);
+  try {
+    for (;;) {
+      if ((await client.status()).pages > 0) return true;
+      if (ms === 0 || wait.over()) return false;
+      await platform.clock.sleep(POLL_MS);
+    }
+  } finally {
+    wait.cancel();
+  }
+}
+
+/**
+ * S2 5.3 on a Mac: whether skydeck's installed app was opened and its page connected. Not tried
+ * while a page is connected (`--new-window`): a running app only comes to the front. A page that
+ * does not connect (the profile lost the key, or the app) gets a third of `pageMs`, so that the
+ * plain window's own wait still ends before `window_launching` goes stale.
+ */
+async function opensAsMacApp(
+  deck: Deck,
+  client: ControlClient,
+  port: number,
+  times: WindowTimes,
+  say: (line: string) => void,
+): Promise<boolean> {
+  const { platform } = deck;
+  if (platform.system !== 'mac') return false;
+  const app = macApp(platform, macProfileDir(deck.config.window, deck.places), port);
+  if (app === null || (await client.status()).pages > 0) return false;
+  if (!(await openMacApp(platform, app))) return false;
+  if (await pageWithin(platform, client, Math.ceil(times.pageMs / 3))) return true;
+  say("skydeck's app was opened, but its window did not connect: opening the plain window");
+  return false;
+}
+
+/**
  * S2 5.1 step 2: unless `newWindow`, or when no old window can come back (`oldMayReturn` false:
  * `--new-secret`), first plan C20's wait for the window the server expects back ('came-back' when
- * it came: no window opened); then, holding `window_launching`, a launch token for 30 s, Edge
+ * it came: no window opened); then, holding `window_launching`, on a Mac the installed app
+ * (opensAsMacApp), which has no key after `--new-secret`; else a launch token for 30 s, Edge
  * started with it, and the wait for a page to use it; the token is given up when the wait ends,
  * whatever its end. While another command holds the lock, this one waits for that one's page (and
  * is done when it comes, unless `newWindow`), or for the lock to be given up or to go stale, and
@@ -176,6 +228,7 @@ export async function launchWindow(
     await platform.clock.sleep(POLL_MS);
   }
   try {
+    if (oldMayReturn && (await opensAsMacApp(deck, client, ping.port, times, say))) return 'opened';
     const token = await client.token(30);
     try {
       const { window } = deck.config;

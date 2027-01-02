@@ -42,6 +42,7 @@ import {
 } from '../../../src/window/env.ts';
 import { reportLines } from '../../helpers/doctor.ts';
 import { claudeFolders, run, withStore } from '../../helpers/install.ts';
+import { installMacApp } from '../../helpers/mac-app.ts';
 import { onMac } from '../../helpers/mac.ts';
 import { BOOT_A, fakeRunner, runResult, testPlatform } from '../../helpers/platform.ts';
 import { loginShellStandin, shellStandin } from '../../helpers/shell-standin.ts';
@@ -2553,6 +2554,17 @@ describe('doctor: the window on a Mac', () => {
     assert.equal(
       await lineWith(m.s.root),
       `problem  window.browser ${m.s.root} is not a file; ${set}`,
+    );
+  });
+
+  test('installed as an app: a line with the app’s path', async (t) => {
+    const m = macMachine(t);
+    const profile = join(m.places.stateDir, 'browser-profile');
+    const app = installMacApp(m.platform.homeDir, profile, 47613);
+    const r = await doctor(m, { system: 'mac' });
+    assert.ok(
+      r.lines.includes(`ok       skydeck is installed as an app: skydeck window opens it (${app})`),
+      r.stdout,
     );
   });
 

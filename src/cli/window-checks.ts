@@ -30,7 +30,7 @@ import { computeBuild } from '../window/build.ts';
 import { controlClient } from '../window/client.ts';
 import { driveC, readablePath } from '../window/drive.ts';
 import { browserName, edgeKeyAdvice, macProfileDir } from '../window/edge.ts';
-import { APP_OFF, appPayload } from '../window/edge-app.ts';
+import { APP_OFF, appPayload, macApp } from '../window/edge-app.ts';
 import { digestEnvironment, environmentDifference } from '../window/env-compare.ts';
 import { startedByWindow } from '../window/env.ts';
 import { failureKind } from '../window/auth.ts';
@@ -854,8 +854,14 @@ function checkProfileFolder(view: WindowView, report: Report): void {
  */
 function checkApp({ facts }: WindowView, report: Report): void {
   const { platform } = facts;
-  if (platform.system === 'mac') return;
   const { window } = facts.config ?? unreachable();
+  if (platform.system === 'mac') {
+    const app = macApp(platform, macProfileDir(window, facts.places), window.port);
+    if (app !== null) {
+      report('ok', `skydeck is installed as an app: skydeck window opens it (${app})`);
+    }
+    return;
+  }
   const plain = 'skydeck window opens the plain window';
   if (window.appId === APP_OFF) {
     report('info', `skydeck as an app: window.appId is "off": ${plain}`);

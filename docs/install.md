@@ -102,8 +102,27 @@ prints an address for any browser instead. What "The window (step 2)" says holds
   terminal, or the Mac's own settings.
 - `window.edge` and `window.links` `"edge"` are errors in a Mac's `config.json`, and Settings shows
   none of them, nor `window.keepAlive`, nor `window.appId`.
-- "skydeck as an app" and "Start it from Windows: a shortcut" are for Windows alone: a Mac's
-  `skydeck window` has no `--shortcut`.
+- "Start it from Windows: a shortcut" is for Windows alone: a Mac's `skydeck window` has no
+  `--shortcut`. "skydeck as an app" is the next paragraphs.
+
+**skydeck with an icon of its own.** At first the window is one more Google Chrome in the Dock and
+in Cmd+Tab. Installed as an app it is `skydeck` there, with its own icon:
+
+1. In the window, open Settings (the gear). The last row of the group **The window** is `skydeck as
+   an app`: click `Install`, and confirm in Chrome. The open window becomes the app.
+2. The Chrome that `skydeck window` started keeps its icon until you quit it. Switch to it (the
+   Google Chrome that shows none of your own windows) and press Cmd+Q. The window closes too; your
+   sessions keep running.
+3. Run `skydeck window`. It finds the app by itself and opens it, now and from then on, and its
+   Chrome shows no icon. A second window (`--new-window`) and the one after `--new-secret` are still
+   plain ones of Chrome, which then shows its icon again until you quit it.
+
+`Not offered now` in place of the button: press F5 and look again, or install the page from Chrome's
+own menu (`⋮`) in the window. Chrome writes the app to `Chrome Apps` in the folder `Applications` of
+your home folder. You can keep it in the Dock, but a click there opens the page only while skydeck's
+server runs: after a restart of the Mac start with `skydeck window`. To take it away, choose
+`Uninstall skydeck…` in the app's own `⋮` menu, or move it to the Trash: `skydeck window` then opens
+the plain window.
 
 **After a restart of the Mac** the sessions that ran have ended. `skydeck window` offers to bring
 them back ("Before the restart … sessions were open"), and `skydeck restore` does it from a
@@ -2742,7 +2761,7 @@ be a `problem` is `info`, so that an installation that uses only the commands is
 | the C: drive | It is not mounted at `/mnt/c`. |
 | Edge | `window.edge`, or the `window.browser` set in its place, does not exist or is not a file. On a Mac the browser: Google Chrome, or `window.browser`. |
 | profile folder | It cannot be found and `window.profileDir` is not set. |
-| app | Never a problem: whether skydeck is installed as an app in the window's profile, and whether `skydeck window` opens it or the plain window. |
+| app | Never a problem: whether skydeck is installed as an app in the window's profile, and whether `skydeck window` opens it or the plain window. On a Mac there is a line only when it is installed. |
 | shortcut | The shortcut in the Start menu starts a skydeck of this distribution whose folder is gone: `skydeck window --shortcut` renews it. Else `ok` with its path, or `info`: there is none, its icon is missing, it starts another skydeck, or skydeck did not write it. |
 | runtime directory | The directory of the server's and the keepers' sockets is not yours or not mode 700, or a socket path in it would be 108 bytes (on a Mac 104) or longer. `info` when `XDG_RUNTIME_DIR` is passed over because you do not linger (`loginctl enable-linger <you>` makes it usable). |
 | vendored files | A file of `vendor/MANIFEST.json` is missing or changed: a broken checkout (`git status`). |
@@ -3311,13 +3330,13 @@ does and says `stopped skydeck's window server; <n> terminals in the window keep
 sessions in the window and their keepers are never stopped), and when the window's Edge profile
 folder exists it names it: `the window's Edge profile is in
 C:\Users\you\AppData\Local\skydeck\edge-profile; Edge wrote it and skydeck leaves it (delete it
-yourself)` (on a Mac `the window's browser profile is in …`, and nothing of an app or a shortcut).
-While skydeck is installed there as an app the line goes on `; remove skydeck at
-edge://apps first` ("skydeck as an app" above): do that before you delete the folder, or Windows
-keeps the app's entry. The shortcut in the Start menu goes with its icon when it starts this skydeck
-(`removed …\skydeck.lnk`); one that starts another skydeck, or that skydeck did not write, is left
-and named (`left … alone: …`). A pin on the taskbar is yours to unpin. Then it undoes the install,
-in this order:
+yourself)` (on a Mac `the window's browser profile is in …`, with `; move skydeck's app … to the
+Trash too` when it is installed as an app, and nothing of a shortcut). On Windows, while skydeck is
+installed there as an app the line goes on `; remove skydeck at edge://apps first` ("skydeck as an
+app" above): do that before you delete the folder, or Windows keeps the app's entry. The shortcut in
+the Start menu goes with its icon when it starts this skydeck (`removed …\skydeck.lnk`); one that
+starts another skydeck, or that skydeck did not write, is left and named (`left … alone: …`). A pin
+on the taskbar is yours to unpin. Then it undoes the install, in this order:
 
 1. **Settings.** When the settings file is still exactly what install wrote, and the backup install
    made still exists and holds no hook entry of skydeck's, the file is replaced by that backup

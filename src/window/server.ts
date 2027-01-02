@@ -38,8 +38,8 @@ import { isBusy } from './busy.ts';
 import { createButtons } from './buttons.ts';
 import { createCarryOver } from './carry-over.ts';
 import { controlHandler } from './control.ts';
-import { openLink } from './edge.ts';
-import { appPayload } from './edge-app.ts';
+import { macProfileDir, openLink } from './edge.ts';
+import { appPayload, macApp } from './edge-app.ts';
 import { environmentTakenAt, serverEnvironment } from './env.ts';
 import { digestEnvironment } from './env-compare.ts';
 import { createEnvHint } from './env-hint.ts';
@@ -692,9 +692,14 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
     const settings = createSettings({
       deck,
       log,
-      // Neither is a Mac's: the page shows no row there.
+      // A Mac has no Start menu.
       ...(platform.system === 'mac'
-        ? {}
+        ? {
+            app: (window: WindowConfig) => {
+              const profileDir = macProfileDir(window, deck.places);
+              return { installed: macApp(platform, profileDir, boundPort) !== null, off: false };
+            },
+          }
         : {
             app: (window: WindowConfig) => appPayload(platform, window, boundPort),
             shortcut: {

@@ -4457,6 +4457,11 @@ folder (`mkdir -p ~/skydeck-try`), no session you mind losing.
 6. **A notification.** Turn them on, put the window behind another one and let a session finish its
    turn. Expected: a notification (macOS may first ask whether Chrome may send them).
 
+7. **The app.** Settings, `skydeck as an app`: `Install`, and a yes in Chrome. Switch to the Google
+   Chrome without a window, press Cmd+Q, then `skydeck window`. Expected: the Dock and Cmd+Tab show
+   `skydeck` with its own icon and no second Google Chrome; the sessions are there; `skydeck doctor`
+   names the app. Then `skydeck window --new-window`: write down what is opened and which icons show.
+
 ## W67. A restart of the Mac (real claude)
 
 1. Two sessions started in the window, each with one prompt sent, one of them with a flag. Restart

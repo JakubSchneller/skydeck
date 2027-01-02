@@ -869,6 +869,27 @@ lines name the browser by its program: `Google Chrome was not found at <path>; s
 a Chromium-family browser in <config path>, or open the window in any browser with skydeck window
 --print-url`.
 
+Installed as an app there (12.13), skydeck is opened as that app: `/usr/bin/open <the app>`. A
+browser that skydeck starts always has its own icon in the Dock and in Cmd+Tab, also with
+`--app-id`; one that the app starts runs in the background, and only the app is seen (Chromium's
+`app_shim_controller.mm`; seen in Chrome 159). `src/window/edge-app.ts` (`macApp`):
+
+- **Whether the app is there**: a Chromium browser writes each installed app as
+  `~/Applications/<browser> Apps.localized/<name>.app`, whose `Info.plist` holds
+  `<profile folder>/-/Web Applications/_crx_<id>`. The one with this profile folder and this port's
+  id is skydeck's; the same page installed from the user's own browser is another. None: the plain
+  window. `window.appId` is not read.
+- **No launch token** can go with it, and none is needed: the page installed from skydeck's window
+  has the key in that profile. So the command waits for a connected page, not for a token's use. The
+  page proves the server as every page does (8.2.2), and loads whatever holds the port as an app
+  opened by the user does (15.3).
+- **When no page connects** within a third of the page wait (10 seconds: the profile lost the key,
+  or the app), the command says `skydeck's app was opened, but its window did not connect: opening
+  the plain window` and goes on with a token, as without an app. Both waits end before
+  `window_launching` goes stale.
+- **The plain window all the same**: with `--new-secret`, since the app's page has the old key, and
+  with `--new-window` while a page is connected, since a running app only comes to the front.
+
 ### 5.4 The profile folder
 
 Edge gets a profile folder of its own, so that the user's extensions do not run on the page (15.1)
@@ -6338,6 +6359,11 @@ screen's describe Advanced, which keeps F36's screen whole.
   | a browser tab | `Not from this tab` | `Run skydeck window and install it there.` |
   | else | `Not offered now` | `Press F5 and look here again. If it stays so, the install guide says what to do.` |
 
+  On a Mac the offer's hint is `A window of its own, with skydeck’s icon and name in the Dock and in
+  Cmd+Tab.` Once `appinstalled` came to this page the row says `Installed`, `The browser’s own icon
+  stays until you quit it: go to it, press Cmd+Q, then run skydeck window.` (5.3), and a page that
+  runs as the app has no row, since there is no Start menu. `app` is what 5.3 finds on a Mac.
+
   In the app the row leads on to the shortcut in the Windows Start menu (5.6), by `shortcut` of the
   server's settings (8.2.3); again the first line that holds:
 
@@ -6434,7 +6460,7 @@ screen's describe Advanced, which keeps F36's screen whole.
   `window.port`, `window.edge`, `window.browser`, `window.profileDir`, `window.appId`. On a
   Mac the server sends no row for `window.edge`, `window.appId`, `window.keepAlive` and
   `window.links`, refuses a change to one of them (`<key> is not a setting on a Mac`), and the page
-  shows no entry for them, nor the row `skydeck as an app`.
+  shows no entry for them.
 - **When a change applies.** At once — the running server reads it at each use, and the change is
   put into its configuration: `groupPattern` and `ticketUrl` (the rows are loaded again at once: the
   next list, the next link, the next ticket set, the next read of a status), `prRefreshMinutes` and
@@ -7187,7 +7213,7 @@ Before what it does in step 1:
   cannot be removed is one line on standard error (`skydeck: cannot remove <path> (<code>)`), and
   the uninstall goes on. On a Mac nothing is said of a shortcut, and the folder's line (5.4) is
   `the window's browser profile is in <folder>; the browser wrote it and skydeck leaves it (delete it
-  yourself)`.
+  yourself)`, with `; move skydeck's app <path> to the Trash too` when it is installed as an app.
 
 `--purge` refuses (exit 1) while any keeper is alive — by its `.pid` line and design 5.5's rule,
 never by connecting to it (7.1); a line that cannot be told dead counts as alive (4.2) — naming the
@@ -7259,8 +7285,9 @@ commands as step 1's did; once the window was used they are problems.
 On a Mac the interop and C: drive lines are left out. The keep-alive line is `ok`:
 `keep-alive: a Mac needs none; while it sleeps, every session stands still until it wakes`. The Edge
 line is the browser's, `the window's browser: <path>`, and its problem names `window.browser`; the
-profile folder line names the folder of 5.4; the port line is the
-same, its `info` naming `/usr/sbin/netstat` for `/proc/net/tcp`.
+profile folder line names the folder of 5.4; the app line is there only when the app is (`ok`
+`skydeck is installed as an app: skydeck window opens it (<path>)`); the port line is the same, its
+`info` naming `/usr/sbin/netstat` for `/proc/net/tcp`.
 
 In a test sandbox (`SKYDECK_TEST_NO_WINDOWS=1`, 17) `doctor` and `uninstall` read nothing under
 `/mnt/`: the directory `SKYDECK_TEST_MNT_C` names stands for `/mnt/c`, and without it the C: drive

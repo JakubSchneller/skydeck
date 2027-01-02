@@ -9,6 +9,7 @@ import { describe, test } from 'node:test';
 import { realPlatform } from '../../src/platform/real.ts';
 import { controlClient } from '../../src/window/client.ts';
 import { gitCheckout, gitTestEnv } from '../helpers/git-checkout.ts';
+import { installMacApp } from '../helpers/mac-app.ts';
 import { updateSeam } from '../helpers/update.ts';
 import { connectTestPage, serverSandbox, WAIT_MS } from '../helpers/window.ts';
 
@@ -22,6 +23,22 @@ describe('the welcome', () => {
       else assert.equal(Object.hasOwn(welcome, 'system'), false);
       await server.server.stop('the next one starts');
     }
+  });
+});
+
+describe('skydeck as an app', () => {
+  test('act settings: installed once the browser wrote the app of this server’s port; no shortcut, and none is added', async (t) => {
+    const d = serverSandbox(t);
+    const { server } = await d.start({ platform: (p) => ({ ...p, system: 'mac' }) });
+    const page = await connectTestPage(t, d, server);
+    const settings = async () => (await page.act({ kind: 'settings' })).settings;
+    assert.deepEqual((await settings())?.app, { installed: false, off: false });
+
+    const profile = join(d.deck.places.stateDir, 'browser-profile');
+    installMacApp(d.platform.homeDir, profile, server.port);
+    assert.deepEqual((await settings())?.app, { installed: true, off: false });
+    assert.equal((await settings())?.shortcut, null);
+    assert.equal((await page.act({ kind: 'shortcut-add' })).ok, false);
   });
 });
 

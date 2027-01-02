@@ -95,6 +95,43 @@ function profileDirOf(
   return derived.ok ? derived.dir : null;
 }
 
+/** `text` as a property list holds it. */
+function plistText(text: string): string {
+  return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
+
+/**
+ * On a Mac (S2 5.3): the app a Chromium browser wrote for skydeck's page installed in the profile
+ * folder `profileDir`, in `~/Applications/<browser> Apps.localized`; null when there is none. Its
+ * property list names the profile and the id, so the same page installed from the user's own
+ * browser is not taken for it. A folder that cannot be read holds none.
+ */
+export function macApp(
+  { files, homeDir }: Pick<Platform, 'files' | 'homeDir'>,
+  profileDir: string,
+  port: number,
+): string | null {
+  const inProfile = `<string>${plistText(profileDir.replace(/\/+$/, ''))}/`;
+  const ofPage = `/_crx_${edgeAppId(port)}</string>`;
+  const applications = join(homeDir, 'Applications');
+  try {
+    for (const folder of files.list(applications)) {
+      if (!folder.endsWith(' Apps.localized')) continue;
+      for (const name of files.list(join(applications, folder))) {
+        if (!name.endsWith('.app')) continue;
+        const app = join(applications, folder, name);
+        const text = files.readText(join(app, 'Contents', 'Info.plist')) ?? '';
+        if (text.split('\n').some((line) => line.includes(inProfile) && line.includes(ofPage))) {
+          return app;
+        }
+      }
+    }
+  } catch {
+    // None, as said above.
+  }
+  return null;
+}
+
 /** What the settings screen says of the app (S2 12.13): that of `window.appId`, or the port's. */
 export function appPayload(
   platform: Pick<Platform, 'env' | 'files'>,

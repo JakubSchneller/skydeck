@@ -10,6 +10,7 @@ import type { Detached, Files, Platform } from '../../src/platform/types.ts';
 import { edgeAppId } from '../../src/window/edge-app.ts';
 import {
   openLink,
+  openMacApp,
   startEdge,
   startMacBrowser,
   startWindowsProgram,
@@ -827,4 +828,16 @@ test('openLink on a Mac hands the link to /usr/bin/open, alone, and starts nothi
 test('openLink on a Mac answers false when open cannot be started', async (t) => {
   const { platform, window } = macSetup(t, failWith('ENOENT'));
   assert.equal(await openLink(platform, window, 'https://example.com/', null), false);
+});
+
+test('openMacApp starts the app with /usr/bin/open, in the home folder; false when that fails', async (t) => {
+  const { platform, processes } = macSetup(t);
+  const app = '/Applications/Chrome Apps.localized/skydeck.app';
+  assert.equal(await openMacApp(platform, app), true);
+  const call = onlyCall(processes);
+  assert.equal(call.command, '/usr/bin/open');
+  assert.deepEqual(call.args, [app]);
+  assert.equal(call.options.cwd, platform.homeDir);
+
+  assert.equal(await openMacApp(macSetup(t, failWith('ENOENT')).platform, app), false);
 });

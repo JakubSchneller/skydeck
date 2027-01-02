@@ -1949,6 +1949,39 @@ test('the settings screen (F36, S2 12.13)', async (t) => {
   );
 
   await t.test(
+    'skydeck as an app on a Mac: Install, and after it how the browser’s icon goes; in the app no row; no word of Edge or Windows',
+    async (t) => {
+      const l = await inWindow(t, chromium, 'standalone', {
+        server: { platform: (p) => ({ ...p, system: 'mac' }) },
+      });
+      const offered = {
+        control: 'button Install',
+        hint: 'A window of its own, with skydeck’s icon and name in the Dock and in Cmd+Tab.',
+      };
+      await l.page.locator('#settings-button').click();
+      await opened(l.page);
+      await appRowIs(l.page, NOT_OFFERED);
+      await offerInstall(l.page);
+      await appRowIs(l.page, offered);
+      await l.page.locator(APP_BUTTON).click();
+      await answerInstall(l.page, 'accepted');
+      await l.page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
+      await appRowIs(l.page, {
+        control: 'Installed',
+        hint: 'The browser’s own icon stays until you quit it: go to it, press Cmd+Q, then run skydeck window.',
+      });
+      assert.deepEqual(l.problems, []);
+
+      const app = await inWindow(t, chromium, APP_MODE, {
+        server: { platform: (p) => ({ ...p, system: 'mac' }) },
+      });
+      await app.page.locator('#settings-button').click();
+      await opened(app.page);
+      assert.equal(await appRow(app.page), null);
+    },
+  );
+
+  await t.test(
     'skydeck as an app, in a browser’s tab: no offer is taken, the row says where to install it',
     async (t) => {
       const l = await inWindow(t, chromium, 'browser');

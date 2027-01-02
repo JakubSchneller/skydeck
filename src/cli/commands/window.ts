@@ -39,7 +39,14 @@ import { withDeck } from '../deck.ts';
 import { sayEnvironmentDifference } from '../env-diff.ts';
 import { EXIT } from '../exit.ts';
 import { makeShortcut, takeShortcutAway } from '../shortcut.ts';
-import { deadline, launchWindow, POLL_MS, START_MS, windowTimes } from '../window-open.ts';
+import {
+  deadline,
+  launchWindow,
+  pageWithin,
+  POLL_MS,
+  START_MS,
+  windowTimes,
+} from '../window-open.ts';
 import type { Wait, WindowTimes } from '../window-open.ts';
 
 const FLAGS: ArgSpec['flags'] = {
@@ -450,21 +457,4 @@ export async function pagesOf(deck: Deck): Promise<number> {
       ? (body as { pages?: unknown }).pages
       : undefined;
   return typeof pages === 'number' && Number.isSafeInteger(pages) && pages >= 0 ? pages : 0;
-}
-
-/**
- * Whether a page is connected (GET /status `pages`), looking again every POLL_MS until `ms` is
- * over (0: one look).
- */
-async function pageWithin(platform: Platform, client: ControlClient, ms: number): Promise<boolean> {
-  const wait = deadline(platform, ms);
-  try {
-    for (;;) {
-      if ((await client.status()).pages > 0) return true;
-      if (ms === 0 || wait.over()) return false;
-      await platform.clock.sleep(POLL_MS);
-    }
-  } finally {
-    wait.cancel();
-  }
 }

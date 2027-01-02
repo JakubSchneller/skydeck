@@ -245,8 +245,25 @@ export async function startMacBrowser(
   }
 }
 
-/** A Mac's own opener: hands a link to the default browser. */
+/** A Mac's own opener: hands a link to the default browser, or starts an app. */
 const OPEN = '/usr/bin/open';
+
+/**
+ * S2 5.3 on a Mac: starts the installed app `app` (macApp) itself. Its browser then runs without an
+ * icon of its own in the Dock, which one that skydeck starts always has. No launch address can go
+ * with it: the page has skydeck's key from when it was installed. False when it cannot be started.
+ */
+export async function openMacApp(platform: Platform, app: string): Promise<boolean> {
+  try {
+    await platform.processes.startDetached(OPEN, [app], {
+      cwd: platform.homeDir,
+      env: environment(platform.env),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * S2 9.6: opens `url` where `window.links` says. "default": the Windows default browser —
