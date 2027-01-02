@@ -103,33 +103,38 @@ function plistText(text: string): string {
 /**
  * On a Mac (S2 5.3): the app a Chromium browser wrote for skydeck's page installed in the profile
  * folder `profileDir`, in `~/Applications/<browser> Apps.localized`; null when there is none. Its
- * property list names the profile and the id, so the same page installed from the user's own
- * browser is not taken for it. A folder that cannot be read holds none.
+ * property list names the profile (by its real path) and the id, so the same page installed from
+ * the user's own browser is not taken for it. What cannot be read is passed over.
  */
 export function macApp(
   { files, homeDir }: Pick<Platform, 'files' | 'homeDir'>,
   profileDir: string,
   port: number,
 ): string | null {
-  const inProfile = `<string>${plistText(profileDir.replace(/\/+$/, ''))}/`;
+  const readable = <T>(read: () => T | null, otherwise: T): T => {
+    try {
+      return read() ?? otherwise;
+    } catch {
+      return otherwise;
+    }
+  };
+  const profile = readable(() => files.realpath(profileDir), profileDir);
+  const inProfile = `<string>${plistText(profile)}/`;
   const ofPage = `/_crx_${edgeAppId(port)}</string>`;
   const applications = join(homeDir, 'Applications');
-  try {
-    for (const folder of files.list(applications)) {
-      if (!folder.endsWith(' Apps.localized')) continue;
-      for (const name of files.list(join(applications, folder))) {
-        if (!name.endsWith('.app')) continue;
-        const app = join(applications, folder, name);
-        const text = files.readText(join(app, 'Contents', 'Info.plist')) ?? '';
-        if (text.split('\n').some((line) => line.includes(inProfile) && line.includes(ofPage))) {
-          return app;
-        }
-      }
-    }
-  } catch {
-    // None, as said above.
-  }
-  return null;
+  const inside = (folder: string, end: string): string[] =>
+    readable(() => files.list(folder), [])
+      .filter((name) => name.endsWith(end))
+      .map((name) => join(folder, name));
+  return (
+    inside(applications, ' Apps.localized')
+      .flatMap((folder) => inside(folder, '.app'))
+      .find((app) =>
+        readable(() => files.readText(join(app, 'Contents', 'Info.plist')), '')
+          .split('\n')
+          .some((line) => line.includes(inProfile) && line.includes(ofPage)),
+      ) ?? null
+  );
 }
 
 /** What the settings screen says of the app (S2 12.13): that of `window.appId`, or the port's. */

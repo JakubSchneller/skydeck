@@ -403,7 +403,8 @@ the server's environment becomes every program's (5.2, 7.4). Without options it:
    route, a request that fails, a store that is busy: nothing is said. The line never changes the
    result, the exit code or standard output, and the command starts no program for it. Inside the
    window (the marker set) it compares nothing; under `CLAUDECODE` it has refused above.
-2. when no page is connected to the server, asks it for a launch token (`POST /token`, 8.3),
+2. when no page is connected to the server (on a Mac where skydeck is installed as an app, that app
+   is opened first, 5.3), asks it for a launch token (`POST /token`, 8.3),
    starts Edge with it (5.3), and waits up to 30 seconds — a cold Edge on a managed PC can take
    several (W1 records the real time) — for the token to be used by a page (`GET /token/<id>`).
    Once it is used, the command waits 2 seconds more for a second use (`reused`), so that a window
@@ -883,12 +884,15 @@ browser that skydeck starts always has its own icon in the Dock and in Cmd+Tab, 
   has the key in that profile. So the command waits for a connected page, not for a token's use. The
   page proves the server as every page does (8.2.2), and loads whatever holds the port as an app
   opened by the user does (15.3).
-- **When no page connects** within a third of the page wait (10 seconds: the profile lost the key,
-  or the app), the command says `skydeck's app was opened, but its window did not connect: opening
-  the plain window` and goes on with a token, as without an app. Both waits end before
-  `window_launching` goes stale.
-- **The plain window all the same**: with `--new-secret`, since the app's page has the old key, and
-  with `--new-window` while a page is connected, since a running app only comes to the front.
+- **When no page connects** within a third of the page wait (10 seconds: the profile lost the key or
+  the app, or the app was open and shows an error, which coming to the front does not end), the
+  command says `skydeck's app was opened, but its window did not connect: opening another one; if
+  the app shows an error, quit it (Cmd+Q)` and goes on with a token, as without an app. Both waits
+  end before `window_launching` goes stale. A very slow start can so end with two windows, which
+  was ruled out for Edge above; but here nothing else would ever open one.
+- **Never as the app**: with `--new-secret`, since the app's page has the old key, and with
+  `--new-window`, since a running app only comes to the front. The browser gets `--app=<address>`
+  then, and decides itself whether it opens a plain window or one more of the app's (above).
 
 ### 5.4 The profile folder
 
@@ -7032,7 +7036,8 @@ Edge reaches that program instead.
   taken on Windows' `127.0.0.1`, the WSL server still answers on the IPv6 loopback (check W25) —
   can pass both proofs along and then read and type everything, without ever learning the secret
   (15.1).
-- **The installed app** opened by Edge itself (from `edge://apps`, not by `skydeck window`) loads
+- **The installed app** opened by Edge itself (from `edge://apps`, not by `skydeck window`; on a Mac
+  also by `skydeck window`, which has just found its own server there, 5.3) loads
   whatever holds the port, as a reload does. It carries no launch token (12.12).
 - **A reload** fetches the page from whoever holds the port at that moment. The page therefore
   handles F5, Shift+F5, Ctrl+F5, Ctrl+R, Ctrl+Shift+R and the BrowserRefresh key (alone, with
@@ -7065,14 +7070,17 @@ The keeper runs the launch the server gives it: `claudeCommand` and the argument
 7.7 build, a session's shell (7.10), or a watch's `tmux` (7.11). The server runs `tmux` itself to
 find and check a watch's pane (`-V` and `list-panes`), and `rundll32.exe` (links, 9.6), `window.edge` (links with `window.links`
 `"edge"`), `wsl.exe` (the keep-alive) and `python3` (keepers), each with an argument list; `skydeck
-window` runs `window.edge` (the window). `rundll32.exe url.dll,FileProtocolHandler` opens what it is
-given as the Windows shell would, a program or a `file:` address included: 9.6's check (`http` or
-`https` only, re-serialised, one word of printable ASCII) is what stands between a page's input
-(a terminal's text, a program's output, a pull request's data) and a program start on the Windows
-side. `openLink` applies it itself, whatever its caller checked, and it is not widened (another
-scheme) without this in mind. So no input from a page becomes a program name or a shell string by
-skydeck's hand, but a link does reach the Windows shell: only an `http` or `https` address that
-check let through; a page's `new` flags become `claude` arguments only after design 7.7's refusals.
+window` runs `window.edge` (the window), and on a Mac `/usr/bin/open` with the installed app's path
+(5.3): one argument, absolute, of an `.app` in the user's own `~/Applications/* Apps.localized`
+whose property list names skydeck's profile; who can write there is the user. `rundll32.exe
+url.dll,FileProtocolHandler` opens what it is given as the Windows shell would, a program or a
+`file:` address included: 9.6's check (`http` or `https` only, re-serialised, one word of printable
+ASCII) is what stands between a page's input (a terminal's text, a program's output, a pull
+request's data) and a program start on the Windows side. `openLink` applies it itself, whatever its
+caller checked, and it is not widened (another scheme) without this in mind. So no input from a page
+becomes a program name or a shell string by skydeck's hand, but a link does reach the Windows shell:
+only an `http` or `https` address that check let through; a page's `new` flags become `claude`
+arguments only after design 7.7's refusals.
 
 From issue #199 a keeper runs one more thing: a session's shell (7.10), the account's login shell
 from the account database (`Platform.loginShell`), or `/bin/sh` when none is known or it is no

@@ -114,15 +114,16 @@ in Cmd+Tab. Installed as an app it is `skydeck` there, with its own icon:
    Google Chrome that shows none of your own windows) and press Cmd+Q. The window closes too; your
    sessions keep running.
 3. Run `skydeck window`. It finds the app by itself and opens it, now and from then on, and its
-   Chrome shows no icon. A second window (`--new-window`) and the one after `--new-secret` are still
-   plain ones of Chrome, which then shows its icon again until you quit it.
+   Chrome shows no icon. A second window (`--new-window`) and the one after `--new-secret` are
+   opened by Chrome itself, which may show its own icon again until you quit it.
 
 `Not offered now` in place of the button: press F5 and look again, or install the page from Chrome's
 own menu (`⋮`) in the window. Chrome writes the app to `Chrome Apps` in the folder `Applications` of
 your home folder. You can keep it in the Dock, but a click there opens the page only while skydeck's
-server runs: after a restart of the Mac start with `skydeck window`. To take it away, choose
-`Uninstall skydeck…` in the app's own `⋮` menu, or move it to the Trash: `skydeck window` then opens
-the plain window.
+server runs: after a restart of the Mac start with `skydeck window`. The app belongs to the browser
+you installed it from: after a change of `window.browser` it still opens that one. To take it away,
+choose `Uninstall skydeck…` in the app's own `⋮` menu (the Trash alone leaves Chrome thinking that
+it is installed): `skydeck window` then opens the plain window.
 
 **After a restart of the Mac** the sessions that ran have ended. `skydeck window` offers to bring
 them back ("Before the restart … sessions were open"), and `skydeck restore` does it from a

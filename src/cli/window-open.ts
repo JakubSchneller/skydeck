@@ -175,10 +175,9 @@ export async function pageWithin(
 }
 
 /**
- * S2 5.3 on a Mac: whether skydeck's installed app was opened and its page connected. Not tried
- * while a page is connected (`--new-window`): a running app only comes to the front. A page that
- * does not connect (the profile lost the key, or the app) gets a third of `pageMs`, so that the
- * plain window's own wait still ends before `window_launching` goes stale.
+ * S2 5.3 on a Mac: whether skydeck's installed app was opened and its page connected, or a page
+ * connected meanwhile. A page that does not connect gets a third of `pageMs`, so that the plain
+ * window's own wait still ends before `window_launching` goes stale.
  */
 async function opensAsMacApp(
   deck: Deck,
@@ -190,10 +189,14 @@ async function opensAsMacApp(
   const { platform } = deck;
   if (platform.system !== 'mac') return false;
   const app = macApp(platform, macProfileDir(deck.config.window, deck.places), port);
-  if (app === null || (await client.status()).pages > 0) return false;
+  if (app === null) return false;
+  // The command that held the lock lets go as soon as its page is there.
+  if (await pageWithin(platform, client, 0)) return true;
   if (!(await openMacApp(platform, app))) return false;
   if (await pageWithin(platform, client, Math.ceil(times.pageMs / 3))) return true;
-  say("skydeck's app was opened, but its window did not connect: opening the plain window");
+  say(
+    "skydeck's app was opened, but its window did not connect: opening another one; if the app shows an error, quit it (Cmd+Q)",
+  );
   return false;
 }
 
@@ -201,8 +204,8 @@ async function opensAsMacApp(
  * S2 5.1 step 2: unless `newWindow`, or when no old window can come back (`oldMayReturn` false:
  * `--new-secret`), first plan C20's wait for the window the server expects back ('came-back' when
  * it came: no window opened); then, holding `window_launching`, on a Mac the installed app
- * (opensAsMacApp), which has no key after `--new-secret`; else a launch token for 30 s, Edge
- * started with it, and the wait for a page to use it; the token is given up when the wait ends,
+ * (opensAsMacApp) — not for `newWindow`, since a running app only comes to the front, nor after
+ * `--new-secret`, whose key it lacks —; else a launch token for 30 s, Edge started with it, and the wait for a page to use it; the token is given up when the wait ends,
  * whatever its end. While another command holds the lock, this one waits for that one's page (and
  * is done when it comes, unless `newWindow`), or for the lock to be given up or to go stale, and
  * then launches itself. Throws a SkydeckError with S2 5.1's line when no page used the token, when
@@ -228,7 +231,9 @@ export async function launchWindow(
     await platform.clock.sleep(POLL_MS);
   }
   try {
-    if (oldMayReturn && (await opensAsMacApp(deck, client, ping.port, times, say))) return 'opened';
+    if (!newWindow && oldMayReturn) {
+      if (await opensAsMacApp(deck, client, ping.port, times, say)) return 'opened';
+    }
     const token = await client.token(30);
     try {
       const { window } = deck.config;

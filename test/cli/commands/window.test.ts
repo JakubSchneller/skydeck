@@ -2042,7 +2042,7 @@ describe('skydeck window on a Mac (S2 5.3, 5.4)', () => {
     return { h, app: installMacApp(h.d.platform.homeDir, profile, port), port };
   }
 
-  test('installed as an app: the app is opened, no browser and no launch token; --new-window beside it opens a plain window', async (t) => {
+  test('installed as an app: the app is opened, no browser and no launch token', async (t) => {
     const { h, app, port } = await withApp(t);
     const opened: string[] = [];
     const open = (path: string): void => {
@@ -2059,15 +2059,40 @@ describe('skydeck window on a Mac (S2 5.3, 5.4)', () => {
     assert.deepEqual(h.edgeRuns(), []);
     assert.ok(!r.requests.some((one) => one.path === '/token'));
     assert.equal(h.d.deck.store.getKv('window_launching'), null);
-
-    const env = { ...MAC.env, FAKE_EDGE_PAGE: 'once' };
-    const another = await h.run(['--new-window'], { ...MAC, env, open });
-    assert.equal(another.code, 0, another.stderr);
-    assert.deepEqual(opened, [app]);
-    assert.equal(h.edgeRuns().length, 1);
   });
 
-  test('installed as an app whose page does not connect: said, and the plain window opens', async (t) => {
+  test('installed as an app, while another command opens it: that one’s page is enough, whenever it connects', async (t) => {
+    const { h, port } = await withApp(t);
+    const { store } = h.d.deck;
+    const opened: string[] = [];
+    // Held by a command that lets go between this one's look at the pages and its next try.
+    store.setKv('window_launching', `${'0'.repeat(16)} ${h.d.platform.clock.nowNs()}`);
+    let looks = 0;
+    const net = (own: Net): Net => ({
+      ...own,
+      async requestUnix(path, request) {
+        const answer = await own.requestUnix(path, request);
+        if (request.path === '/status' && store.getKv('window_launching') !== null) {
+          looks += 1;
+          // The command's own look, launchWindow's, then the one while the lock is held.
+          if (looks === 3) {
+            await connectTestPage(t, h.d, { port });
+            store.deleteKv('window_launching');
+          }
+        }
+        return answer;
+      },
+    });
+
+    const r = await h.run([], { ...MAC, net, open: (path) => opened.push(path) });
+
+    assert.equal(r.code, 0, r.stderr);
+    assert.ok(looks > 3, 'it looks again once it has the lock');
+    assert.deepEqual(opened, []);
+    assert.deepEqual(h.edgeRuns(), []);
+  });
+
+  test('installed as an app whose page does not connect: said, and the browser opens a window', async (t) => {
     const { h, app } = await withApp(t);
     const opened: string[] = [];
 
@@ -2082,19 +2107,23 @@ describe('skydeck window on a Mac (S2 5.3, 5.4)', () => {
     assert.deepEqual(opened, [app]);
     assert.equal(
       r.stderr,
-      "skydeck: skydeck's app was opened, but its window did not connect: opening the plain window\n",
+      "skydeck: skydeck's app was opened, but its window did not connect: opening another one; if the app shows an error, quit it (Cmd+Q)\n",
     );
     assert.equal(h.edgeRuns().length, 1);
   });
 
-  test('installed as an app, --new-secret: the plain window, which brings the new key', async (t) => {
-    const { h } = await withApp(t);
-    const env = { ...MAC.env, FAKE_EDGE_PAGE: 'once' };
-    const open = (): void => assert.fail('the app has the old key');
-    const r = await h.run(['--new-secret'], { ...MAC, env, open });
-    assert.equal(r.code, 0, r.stderr);
-    assert.equal(h.edgeRuns().length, 1);
-  });
+  for (const option of ['--new-secret', '--new-window']) {
+    test(`installed as an app, ${option}: a window of the browser, with a launch token`, async (t) => {
+      const { h } = await withApp(t);
+      const env = { ...MAC.env, FAKE_EDGE_PAGE: 'once' };
+      const opened: string[] = [];
+      const open = (path: string): void => void opened.push(path);
+      const r = await h.run([option], { ...MAC, env, open });
+      assert.equal(r.code, 0, r.stderr);
+      assert.deepEqual(opened, []);
+      assert.equal(h.edgeRuns().length, 1);
+    });
+  }
 
   test('a browser that is not there: named, with window.browser; exit 1, the server keeps running', async (t) => {
     const h = macHarness(t, '/nowhere/Chromium');
