@@ -121,7 +121,7 @@ test('the page of a server on a Mac', async (t) => {
       const labels = await l.page.evaluate(() =>
         [...document.querySelectorAll('#settings .short-setting')]
           .filter((one) => one.checkVisibility())
-          .map((one) => one.querySelector('label')?.textContent),
+          .map((one) => one.querySelector('label, .short-label')?.textContent),
       );
       assert.deepEqual(labels, [
         'Mode',
@@ -133,6 +133,7 @@ test('the page of a server on a Mac', async (t) => {
         'One-line header',
         'Shell startup file hint',
         'Tell sessions about skydeck doctor',
+        'skydeck as an app',
         'Check for updates',
       ]);
     },
